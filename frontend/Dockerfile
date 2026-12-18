@@ -18,9 +18,12 @@ FROM ${NGINX_IMAGE}
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /src/dist /usr/share/nginx/html
-# The image's user (uid 101) must not be able to change what it serves.
+# Security fixes published after the base image was built (the base stays pinned by digest; CI scans the result), and
+# the image's user (uid 101) must not be able to change what it serves.
 USER root
-RUN chown -R root:root /usr/share/nginx/html && chmod -R a+rX,go-w /usr/share/nginx/html
+RUN apk upgrade --no-cache \
+    && chown -R root:root /usr/share/nginx/html \
+    && chmod -R a+rX,go-w /usr/share/nginx/html
 USER 101
 EXPOSE 8080
 # nginx stops gracefully on SIGQUIT (finishes in-flight requests); the base image already sets STOPSIGNAL SIGQUIT.

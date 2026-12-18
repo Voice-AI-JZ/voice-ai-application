@@ -114,3 +114,21 @@ Node-group `desired_size` is ignored after creation (eks module `lifecycle.ignor
   Checkov 732 / 0. kubeconform (strict, with the Argo CD CRD schemas) over the 4 rendered environments and both
   bootstrap directories (AppProjects, Applications, locked default project): **192 resources, 192 valid**.
 - actionlint + ShellCheck: clean on both repositories' workflows and scripts.
+
+## AC-12 Workflows (application repository)
+- `.github/workflows/ci.yaml` (PRs, main, `workflow_call`): ruff lint + format check, full pytest with docker-compose
+  Postgres/Redis and dummy LiveKit credentials (verified locally: the 31 call/webhook/handoff tests pass with an empty
+  secrets file and dummy LiveKit values), frontend typecheck/Vitest/build, Playwright against `devstack --e2e` with a
+  LiveKit dev server and a moto S3 server, chart validation + chart/GitOps tool tests + copy check, actionlint +
+  ShellCheck, image builds with Trivy gates.
+- `.github/workflows/release.yaml` (push to main, dispatch; publishing only with `RELEASE_ENABLED=true`): reuses CI on the
+  exact commit → build/scan/push with immutable SHA tags (re-runs verify the existing image's revision label) →
+  release manifest → GitOps dev deployment through the bot App with retries → waits for `argocd/voiceai-dev`.
+- actionlint 1.7.12 (with ShellCheck integration) on all workflows of the four repositories: clean. All third-party
+  actions pinned to commit SHAs (17 actions, tags resolved through the GitHub API on 2026-12-18).
+- Trivy 0.77.0 on a snapshot of the tracked files (`fs`, vuln+secret+misconfig, HIGH/CRITICAL, fixable): **no secrets**,
+  no misconfigurations in the Dockerfiles and Argo CD manifests; one HIGH in `dnspython 2.9.1` → upgraded to 2.9.2
+  (`uv lock --upgrade-package dnspython`).
+- Trivy on the images: first scan backend 0 CRITICAL / 11 HIGH (Debian packages with published fixes), frontend
+  1 CRITICAL (brotli) / 76 HIGH (Alpine packages with fixes newer than the base image) → both images now upgrade OS
+  packages at build time (base still pinned by digest) → rescan: **backend 0, frontend 0** fixable HIGH/CRITICAL.

@@ -34,7 +34,9 @@ FROM ${PYTHON_IMAGE} AS runtime
 # tini: PID 1 that forwards SIGTERM to the one child process (not to its process group), so uvicorn, Celery and the
 #       LiveKit worker run their own graceful shutdown while LiveKit's per-call job processes are left to finish, and
 #       reaps orphaned processes. libgomp1: onnxruntime (Silero VAD in the voice worker).
+# apt-get upgrade: Debian security fixes released after the pinned base image was built (CI scans the result).
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends tini libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
