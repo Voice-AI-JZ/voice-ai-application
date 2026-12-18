@@ -98,3 +98,19 @@ No Terraform resource creates Deployments, Services, Ingresses or images of the 
 "kubernetes_deployment\|kubernetes_service\|helm_release.*voiceai" infrastructure` finds only the platform charts).
 Node-group `desired_size` is ignored after creation (eks module `lifecycle.ignore_changes`), the API Deployment omits
 `replicas` while its HPA is enabled, and the Argo CD Applications ignore `/spec/replicas`.
+
+## AC-10 / AC-11 GitOps repositories and release tooling (`gitops/nonprod`, `gitops/production`)
+- `scripts/releasectl.py` and `scripts/verification.py` are byte-identical in both repositories (`cmp`).
+- Tool tests: **12 passed** in each repository (immutable publish and idempotent retry, refusal of a different
+  artifact under the same id, manifest validation, promotion only with verification evidence of the source
+  environment, refusal of an older release, rollback only to a release verified in that environment, detection of
+  hand-edited charts/release values, production import with rewritten registries and unchanged digests, CLI exit codes;
+  verification only from a successful status on the commit that deployed the release, newest status wins, wait
+  succeeds/fails/times out).
+- End-to-end on throwaway copies: the real chart published as `r12-0123456` into dev; promotion to qa refused without
+  evidence ("no verification record in dev"), accepted with it; promoted to staging; imported into the production
+  repository with production registries (digests unchanged) and deployed. `scripts/validate.sh`: non-prod
+  "consistent: dev, qa, staging", 3 environments rendered, Checkov 732 passed / 0 failed each; production 1 rendered,
+  Checkov 732 / 0. kubeconform (strict, with the Argo CD CRD schemas) over the 4 rendered environments and both
+  bootstrap directories (AppProjects, Applications, locked default project): **192 resources, 192 valid**.
+- actionlint + ShellCheck: clean on both repositories' workflows and scripts.

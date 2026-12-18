@@ -1,0 +1,42 @@
+# Applied by an administrator with bootstrap/apply.sh (not synced from Git): changing what Argo CD may deploy needs
+# cluster-admin rights, not just write access to this repository.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: voiceai-nonprod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: voiceai dev, qa and staging (non-production cluster)
+  sourceRepos:
+    - https://github.com/OWNER/voiceai-gitops-nonprod.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: dev}
+    - {server: https://kubernetes.default.svc, namespace: qa}
+    - {server: https://kubernetes.default.svc, namespace: staging}
+  # Nothing cluster-scoped: namespaces, quotas, storage classes and secret stores belong to the platform (Terraform).
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: batch, kind: Job}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
+    - {group: external-secrets.io, kind: ExternalSecret}
+  orphanedResources:
+    warn: true
+  roles:
+    - name: read-only
+      description: View voiceai non-prod applications
+      policies:
+        - p, proj:voiceai-nonprod:read-only, applications, get, voiceai-nonprod/*, allow
+      groups:
+        - voiceai:viewers

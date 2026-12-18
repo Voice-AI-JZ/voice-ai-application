@@ -1,0 +1,110 @@
+# Promote ONE explicitly named release to qa (from dev) or staging (from qa), or roll an environment back to a
+# release that was verified there before. Opens a pull request (reviewed, required checks) instead of pushing: the
+# environment changes only when it is merged. Images are never rebuilt; the release's chart snapshot and digests move.
+#
+# Guards (scripts/releasectl.py): the release must carry a successful argocd/voiceai-<source> status on the commit that
+# deployed it (evidence committed in the pull request), and an older release than the one running is refused unless
+# this is a deliberate rollback to a release verified in the target environment.
+name: promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release id (r<build>-<sha>), as recorded in releases/
+        required: true
+      target:
+        description: Target environment
+        type: choice
+        options: [qa, staging]
+      rollback:
+        description: Deliberate rollback to an older release verified in the target before
+        type: boolean
+        default: false
+      reason:
+        description: Why (goes into the pull request)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    # GitHub environment holding the GitOps bot credentials (GITOPS_APP_ID variable, GITOPS_APP_PRIVATE_KEY secret).
+    environment: promote-${{ inputs.target }}
+    steps:
+      - name: validate inputs
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::run from main"; exit 1; }
+          [[ "$RELEASE" =~ ^r[0-9]+-[0-9a-f]{7,40}$ ]] || { echo "::error::invalid release id"; exit 1; }
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: bot
+        with:
+          app-id: ${{ vars.GITOPS_APP_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: evidence and deployment change
+        id: change
+        env:
+          GITHUB_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE: ${{ inputs.release }}
+          TARGET: ${{ inputs.target }}
+          ROLLBACK: ${{ inputs.rollback }}
+        run: |
+          set -euo pipefail
+          case "$TARGET" in qa) source=dev ;; staging) source=qa ;; esac
+          if [[ "$ROLLBACK" == true ]]; then
+            python3 scripts/verification.py record --github-repo "$GITHUB_REPOSITORY" --env "$TARGET" --release "$RELEASE"
+            python3 scripts/releasectl.py deploy --release "$RELEASE" --to "$TARGET" --allow-rollback
+          else
+            python3 scripts/verification.py record --github-repo "$GITHUB_REPOSITORY" --env "$source" --release "$RELEASE"
+            python3 scripts/releasectl.py deploy --release "$RELEASE" --to "$TARGET" --require-verified "$source"
+          fi
+          python3 scripts/releasectl.py check --env "$TARGET"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+      - name: open pull request
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE: ${{ inputs.release }}
+          TARGET: ${{ inputs.target }}
+          ROLLBACK: ${{ inputs.rollback }}
+          REASON: ${{ inputs.reason }}
+          SOURCE: ${{ steps.change.outputs.source }}
+        run: |
+          set -euo pipefail
+          branch="promote/$TARGET/$RELEASE-$GITHUB_RUN_ID"
+          git config user.name "voiceai-gitops-bot"
+          git config user.email "voiceai-gitops-bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git add environments verifications
+          action=$([[ "$ROLLBACK" == true ]] && echo "Roll back" || echo "Promote")
+          git commit -m "$action $TARGET to $RELEASE" -m "$REASON" -m "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git push origin "$branch"
+          evidence_env=$([[ "$ROLLBACK" == true ]] && echo "$TARGET" || echo "$SOURCE")
+          body="$action **$RELEASE** to **$TARGET**.
+
+          Reason: $REASON
+
+          Evidence: verifications/$evidence_env/$RELEASE.json (successful Argo CD sync and smoke test of that release).
+
+          Merging deploys it: Argo CD syncs $TARGET (PreSync migrations, PostSync smoke test) and reports
+          argocd/voiceai-$TARGET on the merge commit."
+          gh pr create --base main --head "$branch" --title "$action $TARGET to $RELEASE" --body "$body"

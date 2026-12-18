@@ -1,0 +1,38 @@
+# Applied by an administrator with bootstrap/apply.sh on the production cluster (not synced from Git).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: voiceai-production
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: voiceai production (production cluster, production account)
+  sourceRepos:
+    - https://github.com/OWNER/voiceai-gitops-production.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: production}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: StatefulSet}
+    - {group: batch, kind: Job}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
+    - {group: external-secrets.io, kind: ExternalSecret}
+  orphanedResources:
+    warn: true
+  roles:
+    - name: read-only
+      description: View the production application
+      policies:
+        - p, proj:voiceai-production:read-only, applications, get, voiceai-production/*, allow
+      groups:
+        - voiceai:viewers

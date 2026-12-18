@@ -1,0 +1,204 @@
+# Promote ONE release that passed staging to production (or roll production back to a release verified there).
+#
+#   prepare  (no AWS credentials)  proves the release is verified: a successful argocd/voiceai-staging status on the
+#                                  non-prod GitOps commit that deployed it (or argocd/voiceai-production for a rollback)
+#   promote  (environment "production": reviewers + main only; production promotion role via OIDC)
+#                                  copies both images BY DIGEST from non-prod ECR into production ECR (crane), fails on
+#                                  any digest mismatch, records the release here with production repositories and opens
+#                                  a pull request. Merging that reviewed pull request (CODEOWNERS) is the deployment.
+#
+# Images are never rebuilt. Nothing in the non-prod account or the non-prod repositories can run this.
+name: promote-production
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release id (r<build>-<sha>) verified in staging
+        required: true
+      rollback:
+        description: Deliberate rollback to an older release verified in production before
+        type: boolean
+        default: false
+      reason:
+        description: Change/approval reference and reason
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-production
+  cancel-in-progress: false
+
+env:
+  NONPROD_GITOPS_REPOSITORY: ${{ vars.NONPROD_GITOPS_REPOSITORY }} # owner/voiceai-gitops-nonprod
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    environment: production-read
+    outputs:
+      evidence_env: ${{ steps.evidence.outputs.env }}
+    steps:
+      - name: validate inputs
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::run from main"; exit 1; }
+          [[ "$RELEASE" =~ ^r[0-9]+-[0-9a-f]{7,40}$ ]] || { echo "::error::invalid release id"; exit 1; }
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: nonprod
+        with:
+          app-id: ${{ vars.PRODUCTION_BOT_APP_ID }}
+          private-key: ${{ secrets.PRODUCTION_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.NONPROD_GITOPS_REPOSITORY_NAME }}
+          permission-contents: read
+          permission-statuses: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: production
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.NONPROD_GITOPS_REPOSITORY }}
+          token: ${{ steps.nonprod.outputs.token }}
+          path: nonprod
+          fetch-depth: 0
+          persist-credentials: false
+      - name: verification evidence
+        id: evidence
+        env:
+          RELEASE: ${{ inputs.release }}
+          ROLLBACK: ${{ inputs.rollback }}
+          NONPROD_TOKEN: ${{ steps.nonprod.outputs.token }}
+          OWN_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          if [[ "$ROLLBACK" == true ]]; then
+            GITHUB_TOKEN="$OWN_TOKEN" python3 production/scripts/verification.py record --github-repo "$GITHUB_REPOSITORY" \
+              --env production --release "$RELEASE" --git-dir production --out "evidence/$RELEASE.json"
+            echo "env=production" >> "$GITHUB_OUTPUT"
+          else
+            GITHUB_TOKEN="$NONPROD_TOKEN" python3 production/scripts/verification.py record --github-repo "$NONPROD_GITOPS_REPOSITORY" \
+              --env staging --release "$RELEASE" --git-dir nonprod --out "evidence/$RELEASE.json"
+            echo "env=staging" >> "$GITHUB_OUTPUT"
+          fi
+          # The non-prod release record (manifest + chart snapshot) travels with the evidence; its integrity is
+          # re-checked by releasectl import (chart tree hash, manifest validation).
+          mkdir -p "release/releases"
+          cp -R "nonprod/releases/$RELEASE" release/releases/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promotion-input
+          path: |
+            evidence/
+            release/
+          retention-days: 7
+          if-no-files-found: error
+
+  promote:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: promotion-input
+          path: ${{ runner.temp }}/input
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_PROMOTION_ROLE_ARN }}
+          role-session-name: promote-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+        with:
+          version: v0.22.1
+      - name: copy images by digest and verify
+        env:
+          RELEASE: ${{ inputs.release }}
+          NONPROD_ACCOUNT_ID: ${{ vars.NONPROD_AWS_ACCOUNT_ID }}
+          PROD_BACKEND: ${{ vars.ECR_BACKEND_REPOSITORY }}
+          PROD_FRONTEND: ${{ vars.ECR_FRONTEND_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/input/release/releases/$RELEASE/release.json"
+          prod_registry="${PROD_BACKEND%%/*}"
+          src_registry="$(jq -r '.images.backend.repository' "$manifest" | cut -d/ -f1)"
+          [[ "$src_registry" == "$NONPROD_ACCOUNT_ID".dkr.ecr.* ]] || { echo "::error::source registry is not the non-prod account's"; exit 1; }
+          aws ecr get-login-password | crane auth login "$prod_registry" -u AWS --password-stdin
+          aws ecr get-authorization-token --registry-ids "$NONPROD_ACCOUNT_ID" --query 'authorizationData[0].authorizationToken' \
+            --output text | base64 -d | cut -d: -f2 | crane auth login "$src_registry" -u AWS --password-stdin
+          for name in backend frontend; do
+            src_repo="$(jq -r ".images.$name.repository" "$manifest")"
+            digest="$(jq -r ".images.$name.digest" "$manifest")"
+            tag="$(jq -r ".images.$name.tag" "$manifest")"
+            dst_repo="$([[ $name == backend ]] && echo "$PROD_BACKEND" || echo "$PROD_FRONTEND")"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::bad digest for $name"; exit 1; }
+            if existing="$(crane digest "$dst_repo:$tag" 2>/dev/null)"; then
+              # Tags are immutable: a retried promotion finds the image; anything else at that tag is an error.
+              [[ "$existing" == "$digest" ]] || { echo "::error::$dst_repo:$tag exists with $existing, expected $digest"; exit 1; }
+            else
+              crane copy "$src_repo@$digest" "$dst_repo:$tag"
+            fi
+            copied="$(crane digest "$dst_repo:$tag")"
+            [[ "$copied" == "$digest" ]] || { echo "::error::$name digest mismatch after copy ($copied != $digest)"; exit 1; }
+            echo "$name: $dst_repo@$digest (verified)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: bot
+        with:
+          app-id: ${{ vars.PRODUCTION_BOT_APP_ID }}
+          private-key: ${{ secrets.PRODUCTION_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.bot.outputs.token }}
+      - name: record the release and change production
+        env:
+          RELEASE: ${{ inputs.release }}
+          ROLLBACK: ${{ inputs.rollback }}
+          EVIDENCE_ENV: ${{ needs.prepare.outputs.evidence_env }}
+          PROD_BACKEND: ${{ vars.ECR_BACKEND_REPOSITORY }}
+          PROD_FRONTEND: ${{ vars.ECR_FRONTEND_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "verifications/$EVIDENCE_ENV"
+          cp "$RUNNER_TEMP/input/evidence/$RELEASE.json" "verifications/$EVIDENCE_ENV/$RELEASE.json"
+          python3 scripts/releasectl.py import --source "$RUNNER_TEMP/input/release" --release "$RELEASE" \
+            --registry "backend=$PROD_BACKEND" --registry "frontend=$PROD_FRONTEND"
+          if [[ "$ROLLBACK" == true ]]; then
+            python3 scripts/releasectl.py deploy --release "$RELEASE" --to production --allow-rollback
+          else
+            python3 scripts/releasectl.py deploy --release "$RELEASE" --to production --require-verified staging
+          fi
+          python3 scripts/releasectl.py check --env production
+      - name: open pull request
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE: ${{ inputs.release }}
+          ROLLBACK: ${{ inputs.rollback }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          set -euo pipefail
+          branch="promote/production/$RELEASE-$GITHUB_RUN_ID"
+          action=$([[ "$ROLLBACK" == true ]] && echo "Roll back" || echo "Promote")
+          git config user.name "voiceai-production-bot"
+          git config user.email "voiceai-production-bot@users.noreply.github.com"
+          git switch -c "$branch"
+          git add releases environments verifications
+          git commit -m "$action production to $RELEASE" -m "$REASON" -m "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "$action production to $RELEASE" \
+            --body "$action **$RELEASE** in production. Reason: $REASON. Images copied by digest and verified (run $GITHUB_RUN_ID). Merging deploys it; Argo CD reports \`argocd/voiceai-production\` on the merge commit."

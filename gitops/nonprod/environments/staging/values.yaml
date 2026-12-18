@@ -1,0 +1,38 @@
+# Human-owned configuration of the staging environment (non-secret). Values that identify your AWS resources are example
+# placeholders (account 000000000000, example.com): replace them with the outputs of
+#   terraform -chdir=infrastructure/live/nonprod/data-staging output helm_values
+# before the first sync (config.s3Bucket, ingress.certificateArn, publicHost, the CIDRs, api.forwardedAllowIps) and
+# set config.livekitUrl to the staging LiveKit project. chart/ and release.values.yaml are written by scripts/releasectl.py
+# and must not be edited here. Secrets never appear in this repository: they live in AWS Secrets Manager.
+environment: staging
+publicHost: staging.voiceai.example.com
+config:
+  livekitUrl: wss://voiceai-staging.livekit.cloud
+  agentName: egroup-receptionist-staging
+  s3Bucket: voiceai-staging-documents-000000000000
+externalSecrets:
+  clusterSecretStore: voiceai-staging
+api:
+  forwardedAllowIps: 10.10.0.0/16
+  hpa: {minReplicas: 1, maxReplicas: 3}
+  pdb: {enabled: false}
+frontend:
+  replicas: 1
+  pdb: {enabled: false}
+voice:
+  drainTimeoutSeconds: 600
+  pdb: {enabled: false}
+ingestion:
+  pdb: {enabled: false}
+migrations:
+  seedDemoData: false
+smoke:
+  checks: rollout,health,frontend,auth,websocket,telemetry,documents
+  callLine: ""
+ingress:
+  certificateArn: arn:aws:acm:eu-central-1:000000000000:certificate/00000000-0000-0000-0000-000000000013
+networkPolicy:
+  albSourceCidrs: [10.10.0.0/22, 10.10.4.0/22, 10.10.8.0/22]
+  probeSourceCidrs: [10.10.32.0/19, 10.10.64.0/19, 10.10.96.0/19]
+  dataCidrs: [10.10.16.0/22, 10.10.20.0/22, 10.10.24.0/22]
+  kubeApiCidrs: [10.10.32.0/19, 10.10.64.0/19, 10.10.96.0/19]
