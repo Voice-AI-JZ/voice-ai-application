@@ -1,6 +1,6 @@
 """Print the participants of a LiveKit room as JSON (used by Playwright to verify calls server-side).
 
-    python -m tests.live.room_participants call-<id>
+python -m tests.live.room_participants call-<id>
 """
 
 from __future__ import annotations
@@ -16,8 +16,9 @@ from app.config import get_settings
 
 async def main(room_name: str) -> None:
     s = get_settings()
-    client = api.LiveKitAPI(s.livekit_url.replace("wss://", "https://"), s.secret("livekit_api_key"),
-                            s.secret("livekit_api_secret"))
+    client = api.LiveKitAPI(
+        s.livekit_url.replace("wss://", "https://"), s.secret("livekit_api_key"), s.secret("livekit_api_secret")
+    )
     try:
         resp = await client.room.list_participants(api.ListParticipantsRequest(room=room_name))
         out = [

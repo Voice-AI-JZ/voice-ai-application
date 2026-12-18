@@ -36,8 +36,14 @@ REPO = Path(__file__).resolve().parents[3]
 
 @pytest.mark.parametrize(
     "key",
-    ["gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "gen_ai.token.type", "gen_ai.request.max_tokens",
-     "lk.prompt_tokens", "microphone.state"],
+    [
+        "gen_ai.usage.input_tokens",
+        "gen_ai.usage.output_tokens",
+        "gen_ai.token.type",
+        "gen_ai.request.max_tokens",
+        "lk.prompt_tokens",
+        "microphone.state",
+    ],
 )
 def test_token_counts_and_labels_are_kept(key: str) -> None:
     assert redact_attributes({key: 7}) is None
@@ -45,8 +51,21 @@ def test_token_counts_and_labels_are_kept(key: str) -> None:
 
 @pytest.mark.parametrize(
     "key",
-    ["token", "x_internal_token", "http.request.header.x-internal-token", "access_token", "customer_phone",
-     "phone_number", "api_key", "apikey", "authorization", "db.password", "client_secret", "set-cookie", "credentials"],
+    [
+        "token",
+        "x_internal_token",
+        "http.request.header.x-internal-token",
+        "access_token",
+        "customer_phone",
+        "phone_number",
+        "api_key",
+        "apikey",
+        "authorization",
+        "db.password",
+        "client_secret",
+        "set-cookie",
+        "credentials",
+    ],
 )
 def test_credential_keys_are_redacted(key: str) -> None:
     assert redact_attributes({key: "v"}) in ({key: "[redacted]"}, {})  # masked, or on the list that is dropped
@@ -65,15 +84,21 @@ def test_alloy_uses_the_same_secret_expression() -> None:
         ("duplicate key value\nDETAIL:  Key (email)=(erika@example.org) already exists.", "erika", "Key (email)="),
         ("DETAIL:  Key (lower(name), phone)=(Max, +49 151 1) already exists.", "Max", "already exists"),
         ("DETAIL:  Failing row contains (1, Erika Muster, +4915112345678).", "Erika", "Failing row contains"),
-        ('[SQL: INSERT INTO b VALUES (%s)]\n[parameters: (\'Erika Muster\', "x]y")]\n(Background on this error at: u)',
-         "Erika", "INSERT INTO b"),
+        (
+            "[SQL: INSERT INTO b VALUES (%s)]\n[parameters: ('Erika Muster', \"x]y\")]\n(Background on this error at: u)",
+            "Erika",
+            "INSERT INTO b",
+        ),
         ("call from +49 151 2345678 failed", "2345678", "call from [phone] failed"),
         ("no account for max.muster+x@example.co.uk here", "max.muster", "no account for [email] here"),
         ("Authorization: Bearer abc.def-ghi123456", "abc.def", "Bearer [redacted]"),
         ("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln rejected", "eyJ", "rejected"),
         ("GET /ws?ticket=s3cr3t-ticket HTTP/1.1", "s3cr3t", "ticket=[redacted]"),
-        ('HTTP Request: GET http://api:8000/internal/x?call_id=1&q=heizung "HTTP/1.1 200 OK"', "heizung",
-         'http://api:8000/internal/x "HTTP/1.1 200 OK"'),
+        (
+            'HTTP Request: GET http://api:8000/internal/x?call_id=1&q=heizung "HTTP/1.1 200 OK"',
+            "heizung",
+            'http://api:8000/internal/x "HTTP/1.1 200 OK"',
+        ),
         ("connect postgresql://app:pa55w0rd@db-1.example.internal/db", "pa55w0rd", "db-1.example.internal/db"),
         ("Incorrect API key provided: sk-proj-abcdefgh12345678", "abcdefgh", "Incorrect API key provided"),
     ],
@@ -85,9 +110,13 @@ def test_text_is_scrubbed_but_stays_readable(text: str, gone: str, kept: str) ->
 
 @pytest.mark.parametrize(
     "text",
-    ["LiveKit participant_left in call-641faae9-cbc2-4d19-bd89-dd4c57c3ace8: scheduled: agent left",
-     "2026-12-01T07:00:00+00:00 retry in 2.0s", "openai.APIConnectionError: Connection error.",
-     "Outbox dispatcher started (poll every 1.0s)", "slots on 2026-12-03 09:00-09:30"],
+    [
+        "LiveKit participant_left in call-641faae9-cbc2-4d19-bd89-dd4c57c3ace8: scheduled: agent left",
+        "2026-12-01T07:00:00+00:00 retry in 2.0s",
+        "openai.APIConnectionError: Connection error.",
+        "Outbox dispatcher started (poll every 1.0s)",
+        "slots on 2026-12-03 09:00-09:30",
+    ],
 )
 def test_ordinary_messages_are_untouched(text: str) -> None:
     assert scrub_text(text) == text
@@ -153,8 +182,12 @@ def test_livekit_metrics_lose_their_per_call_labels(telemetry) -> None:
 
 @pytest.mark.parametrize(
     ("kind", "kept"),
-    [(trace.SpanKind.CLIENT, False), (trace.SpanKind.INTERNAL, True), (trace.SpanKind.SERVER, True),
-     (trace.SpanKind.CONSUMER, True)],
+    [
+        (trace.SpanKind.CLIENT, False),
+        (trace.SpanKind.INTERNAL, True),
+        (trace.SpanKind.SERVER, True),
+        (trace.SpanKind.CONSUMER, True),
+    ],
 )
 def test_background_polls_do_not_become_traces(kind, kept: bool) -> None:
     result = WorkflowRootSampler(1.0).should_sample(None, 1, "ZRANGEBYSCORE", kind)
@@ -210,8 +243,15 @@ def test_export_health_reports_transitions_once(caplog) -> None:
     caplog.set_level(logging.INFO, logger="app.telemetry.health")
     state = health.ExportHealth()
     assert state.state() == "starting"
-    for signal, ok in (("traces", True), ("metrics", True), ("metrics", False), ("metrics", False), ("logs", True),
-                       ("metrics", True), ("traces", True)):
+    for signal, ok in (
+        ("traces", True),
+        ("metrics", True),
+        ("metrics", False),
+        ("metrics", False),
+        ("logs", True),
+        ("metrics", True),
+        ("traces", True),
+    ):
         state.record(signal, ok)
     assert state.state() == "ok"
     messages = [r.getMessage() for r in caplog.records]
@@ -259,8 +299,15 @@ os._exit(0)
 """
     env = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
     env["OTEL_EXPORTER_OTLP_TIMEOUT"] = "1"
-    out = subprocess.run([sys.executable, "-c", code], cwd=REPO / "backend", env=env, capture_output=True, text=True,
-                         timeout=60, check=True)
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=REPO / "backend",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
     assert out.stdout.split() in (["True", "failing"], ["True", "starting"])  # starting: the export is still retrying
 
 

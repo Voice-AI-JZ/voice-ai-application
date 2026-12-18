@@ -61,7 +61,9 @@ def test_a_connection_survives_a_server_error() -> None:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         connection.connect()
         connection.auto_open = 0
-        failing = json.dumps({"email": "nul\x00byte@example.org", "password": "x", "role": "admin"})  # Postgres refuses it
+        failing = json.dumps(
+            {"email": "nul\x00byte@example.org", "password": "x", "role": "admin"}
+        )  # Postgres refuses it
         for _ in range(3):
             connection.request("POST", "/api/auth/login", failing, {"Content-Type": "application/json"})
             response = connection.getresponse()

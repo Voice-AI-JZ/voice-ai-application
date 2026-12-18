@@ -49,7 +49,9 @@ async def _reset_rate_limit(app):
 
 
 async def _start(client: httpx.AsyncClient, customer: str = CUSTOMER, business: str = BUSINESS_NUMBER):
-    return await client.post("/api/calls/start", json={"customerPhoneNumber": customer, "businessPhoneNumber": business})
+    return await client.post(
+        "/api/calls/start", json={"customerPhoneNumber": customer, "businessPhoneNumber": business}
+    )
 
 
 async def test_lines_cover_every_registered_number(client: httpx.AsyncClient) -> None:
@@ -61,8 +63,9 @@ async def test_lines_cover_every_registered_number(client: httpx.AsyncClient) ->
     assert all(line["businessName"] for line in lines)
 
     owner = await login(client, "business")
-    added = await client.post("/api/business/phone-numbers", json={"e164": "+49 69 90009 777", "label": "Promo"},
-                              headers=auth(owner))
+    added = await client.post(
+        "/api/business/phone-numbers", json={"e164": "+49 69 90009 777", "label": "Promo"}, headers=auth(owner)
+    )
     assert added.status_code == 201
     lines = (await client.get("/api/simulation/lines")).json()
     assert sum(1 for line in lines if line["businessPhoneNumber"] == "+496990009777") == 4
@@ -78,7 +81,9 @@ async def test_unregistered_number_is_not_in_service(client: httpx.AsyncClient) 
     assert (await _start(client, customer="12")).status_code == 422
 
 
-async def test_start_returns_scoped_livekit_token_with_agent_dispatch(client: httpx.AsyncClient, app, telemetry) -> None:
+async def test_start_returns_scoped_livekit_token_with_agent_dispatch(
+    client: httpx.AsyncClient, app, telemetry
+) -> None:
     r = await _start(client, business="+49 30 23125 100")  # spaces are normalised
     assert r.status_code == 201, r.text
     body = r.json()
@@ -87,8 +92,12 @@ async def test_start_returns_scoped_livekit_token_with_agent_dispatch(client: ht
     assert body["serverUrl"] == get_settings().livekit_url
     assert body["businessName"] == "Müller Haustechnik GmbH"
 
-    claims = jwt.decode(body["participantToken"], get_settings().secret("livekit_api_secret"), algorithms=["HS256"],
-                        options={"verify_aud": False})
+    claims = jwt.decode(
+        body["participantToken"],
+        get_settings().secret("livekit_api_secret"),
+        algorithms=["HS256"],
+        options={"verify_aud": False},
+    )
     assert claims["sub"] == f"customer-{call_id}"
     assert claims["video"]["room"] == f"call-{call_id}"
     assert claims["video"]["roomJoin"] is True

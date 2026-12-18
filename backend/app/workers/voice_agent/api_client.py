@@ -42,9 +42,7 @@ class InternalApi:
             base_url=base_url.rstrip("/"),
             headers={"X-Internal-Token": token},
             timeout=httpx.Timeout(10.0, connect=5.0),
-            limits=httpx.Limits(
-                max_connections=100, max_keepalive_connections=20, keepalive_expiry=KEEPALIVE_EXPIRY_S
-            ),
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=KEEPALIVE_EXPIRY_S),
             transport=transport,
         )
 
@@ -79,16 +77,23 @@ class InternalApi:
         raise AssertionError("unreachable")
 
     async def worker_ready(self, call_id: str, voice_session_id: str) -> dict:
-        return await self._request("POST", f"/internal/calls/{call_id}/worker-ready",
-                                   json={"voice_session_id": voice_session_id}, idempotent=True)
+        return await self._request(
+            "POST",
+            f"/internal/calls/{call_id}/worker-ready",
+            json={"voice_session_id": voice_session_id},
+            idempotent=True,
+        )
 
     async def context(self, call_id: str) -> dict:
         return await self._request("GET", f"/internal/calls/{call_id}/context", idempotent=True)
 
     async def add_transcript(self, call_id: str, seq: int, speaker: str, text: str, language: str | None) -> dict:
-        return await self._request("POST", f"/internal/calls/{call_id}/transcript",
-                                   json={"seq": seq, "speaker": speaker, "text": text, "language": language},
-                                   idempotent=True)
+        return await self._request(
+            "POST",
+            f"/internal/calls/{call_id}/transcript",
+            json={"seq": seq, "speaker": speaker, "text": text, "language": language},
+            idempotent=True,
+        )
 
     async def save_customer(self, call_id: str, **fields: Any) -> dict:
         body = {k: v for k, v in fields.items() if v}
@@ -104,17 +109,24 @@ class InternalApi:
         return await self._request("POST", f"/internal/calls/{call_id}/bookings", json=body)
 
     async def search(self, business_id: str, query: str, call_id: str | None = None) -> dict:
-        return await self._request("POST", f"/internal/businesses/{business_id}/knowledge/search",
-                                   json={"query": query, "top_k": 3}, params={"call_id": call_id} if call_id else None,
-                                   idempotent=True)
+        return await self._request(
+            "POST",
+            f"/internal/businesses/{business_id}/knowledge/search",
+            json={"query": query, "top_k": 3},
+            params={"call_id": call_id} if call_id else None,
+            idempotent=True,
+        )
 
     async def request_handoff(self, call_id: str, **body: Any) -> dict:
         return await self._request("POST", f"/internal/calls/{call_id}/request-handoff", json=body)
 
     async def ai_stopped(self, call_id: str, voice_session_id: str, handoff_id: str) -> dict:
-        return await self._request("POST", f"/internal/calls/{call_id}/ai-stopped",
-                                   json={"voice_session_id": voice_session_id, "handoff_id": handoff_id},
-                                   idempotent=True)
+        return await self._request(
+            "POST",
+            f"/internal/calls/{call_id}/ai-stopped",
+            json={"voice_session_id": voice_session_id, "handoff_id": handoff_id},
+            idempotent=True,
+        )
 
     async def end_call(self, call_id: str, reason: str) -> dict:
         return await self._request("POST", f"/internal/calls/{call_id}/end", json={"reason": reason}, idempotent=True)

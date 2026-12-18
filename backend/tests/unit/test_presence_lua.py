@@ -36,7 +36,11 @@ async def test_refresh_by_older_connection_is_ignored(redis: Redis) -> None:
 
 async def test_refresh_recreates_expired_presence(redis: Redis) -> None:
     assert await redis.eval(REFRESH_PRESENCE, 1, KEY, "conn-1", 45, presence_value("proc-a", "conn-1")) == 2
-    assert json.loads(await redis.get(KEY)) | {"since": 0} == {"process_id": "proc-a", "connection_id": "conn-1", "since": 0}
+    assert json.loads(await redis.get(KEY)) | {"since": 0} == {
+        "process_id": "proc-a",
+        "connection_id": "conn-1",
+        "since": 0,
+    }
 
 
 async def test_delete_only_by_owner(redis: Redis) -> None:

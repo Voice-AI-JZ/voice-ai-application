@@ -15,7 +15,11 @@ from tests.helpers import RECEPTIONIST_EMAILS, auth, login, login_as
 
 pytestmark = pytest.mark.usefixtures("seeded")
 
-CUSTOMER = {"customer_name": "Max Mustermann", "customer_email": "max@example.com", "customer_phone": "+49 151 1234 5678"}
+CUSTOMER = {
+    "customer_name": "Max Mustermann",
+    "customer_email": "max@example.com",
+    "customer_phone": "+49 151 1234 5678",
+}
 
 
 async def _owner_slot(client: httpx.AsyncClient, offset: int, start: str, end: str) -> dict:

@@ -28,8 +28,12 @@ def test_pdf_extraction_keeps_page_numbers() -> None:
 
 def test_docx_extraction_uses_heading_styles() -> None:
     data = make_docx(
-        [("Heading 1", "Cancellation"), ("Normal", "Free up to 24 hours before."), ("Heading 1", "Parking"),
-         ("Normal", "Customer parking in the courtyard.")]
+        [
+            ("Heading 1", "Cancellation"),
+            ("Normal", "Free up to 24 hours before."),
+            ("Heading 1", "Parking"),
+            ("Normal", "Customer parking in the courtyard."),
+        ]
     )
     sections = extract("application/vnd.openxmlformats-officedocument.wordprocessingml.document", data)
     assert [(s.heading, s.text) for s in sections] == [

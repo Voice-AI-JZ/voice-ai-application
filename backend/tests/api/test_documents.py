@@ -31,8 +31,10 @@ def _objects(prefix: str) -> list[dict]:
 def _db_counts() -> dict[str, int]:
     engine = sync_engine()
     with Session(engine) as session:
-        out = {m.__tablename__: session.scalar(sa.select(sa.func.count()).select_from(m)) for m in
-               (Document, DocumentVersion, OutboxEvent)}
+        out = {
+            m.__tablename__: session.scalar(sa.select(sa.func.count()).select_from(m))
+            for m in (Document, DocumentVersion, OutboxEvent)
+        }
     engine.dispose()
     return out
 
@@ -169,7 +171,9 @@ async def test_tenant_isolation_and_receptionist_access(client) -> None:
 
     other = create_business()
     other_token = await login_as(client, other["email"], other["password"], "business")
-    assert doc["id"] not in [d["id"] for d in (await client.get("/api/business/documents", headers=auth(other_token))).json()]
+    assert doc["id"] not in [
+        d["id"] for d in (await client.get("/api/business/documents", headers=auth(other_token))).json()
+    ]
     r = await client.get(f"/api/business/documents/{doc['id']}/download", headers=auth(other_token))
     assert r.status_code == 404
 
@@ -192,8 +196,9 @@ async def _ingest(engine, document_id: str) -> str:
         version_id = session.scalar(
             sa.select(DocumentVersion.id).where(DocumentVersion.document_id == uuid.UUID(document_id))
         )
-    deps = IngestionDeps(engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(),
-                         publish=lambda *_: None)
+    deps = IngestionDeps(
+        engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(), publish=lambda *_: None
+    )
     assert run_ingestion(str(version_id), deps) == "ready"
     return str(version_id)
 
@@ -213,8 +218,14 @@ async def test_delete_removes_rows_immediately_and_purges_s3_through_the_outbox(
     version_id = await _ingest(engine, doc["id"])
     with Session(engine) as session:
         key = session.scalar(sa.select(DocumentVersion.s3_key).where(DocumentVersion.id == uuid.UUID(version_id)))
-        assert session.scalar(sa.select(sa.func.count()).select_from(DocumentChunk)
-                              .where(DocumentChunk.document_id == uuid.UUID(doc["id"]))) > 0
+        assert (
+            session.scalar(
+                sa.select(sa.func.count())
+                .select_from(DocumentChunk)
+                .where(DocumentChunk.document_id == uuid.UUID(doc["id"]))
+            )
+            > 0
+        )
     assert _objects(key)
 
     pubsub = app.state.redis.pubsub()
@@ -236,10 +247,19 @@ async def test_delete_removes_rows_immediately_and_purges_s3_through_the_outbox(
     with Session(engine) as session:
         assert session.get(Document, uuid.UUID(doc["id"])) is None
         assert session.get(DocumentVersion, uuid.UUID(version_id)) is None
-        assert session.scalar(sa.select(sa.func.count()).select_from(DocumentChunk)
-                              .where(DocumentChunk.document_id == uuid.UUID(doc["id"]))) == 0
-        purge = session.scalar(sa.select(OutboxEvent).where(OutboxEvent.aggregate_id == uuid.UUID(doc["id"]),
-                                                            OutboxEvent.event_type == PURGE_EVENT))
+        assert (
+            session.scalar(
+                sa.select(sa.func.count())
+                .select_from(DocumentChunk)
+                .where(DocumentChunk.document_id == uuid.UUID(doc["id"]))
+            )
+            == 0
+        )
+        purge = session.scalar(
+            sa.select(OutboxEvent).where(
+                OutboxEvent.aggregate_id == uuid.UUID(doc["id"]), OutboxEvent.event_type == PURGE_EVENT
+            )
+        )
     assert purge is not None and purge.payload["s3_keys"] == [key]
     assert _objects(key)  # not yet
     assert (await client.delete(f"/api/business/documents/{doc['id']}", headers=auth(owner))).status_code == 404
@@ -270,8 +290,9 @@ async def test_delete_is_tenant_scoped_and_owner_only(client) -> None:
     other_owner = await login_as(client, other["email"], other["password"], "business")
     assert (await client.delete(f"/api/business/documents/{doc['id']}", headers=auth(other_owner))).status_code == 404
     receptionist = await login(client, "receptionist")
-    r = await client.delete(f"/api/receptionist/businesses/{seeded_business_id()}/documents/{doc['id']}",
-                            headers=auth(receptionist))
+    r = await client.delete(
+        f"/api/receptionist/businesses/{seeded_business_id()}/documents/{doc['id']}", headers=auth(receptionist)
+    )
     assert r.status_code in (404, 405)  # no such route for receptionists
     assert (await client.delete(f"/api/business/documents/{doc['id']}", headers=auth(receptionist))).status_code == 403
     assert (await client.delete(f"/api/business/documents/{doc['id']}", headers=auth(owner))).status_code == 204
@@ -285,8 +306,12 @@ async def test_ingestion_of_a_deleted_version_stops_quietly(client) -> None:
     doc = (await _upload(client, owner, "racing.md", b"# Racing\nbeing processed")).json()
     engine = sync_engine()
     with Session(engine) as session:
-        version_id = session.scalar(sa.select(DocumentVersion.id).where(DocumentVersion.document_id == uuid.UUID(doc["id"])))
+        version_id = session.scalar(
+            sa.select(DocumentVersion.id).where(DocumentVersion.document_id == uuid.UUID(doc["id"]))
+        )
     assert (await client.delete(f"/api/business/documents/{doc['id']}", headers=auth(owner))).status_code == 204
-    deps = IngestionDeps(engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(), publish=lambda *_: None)
+    deps = IngestionDeps(
+        engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(), publish=lambda *_: None
+    )
     assert run_ingestion(str(version_id), deps) == "missing"
     engine.dispose()

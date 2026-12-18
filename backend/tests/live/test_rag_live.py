@@ -29,18 +29,34 @@ def _ingest_real(business_id: uuid.UUID, embedder: OpenAIEmbedder) -> None:
             doc = Document(business_id=business_id, filename=filename, content_type="text/markdown; charset=utf-8")
             session.add(doc)
             session.flush()
-            version = DocumentVersion(document_id=doc.id, version=1, s3_key="live", size_bytes=len(text),
-                                      sha256="0" * 64, status=DocumentStatus.ready, embedding_model=embedder.model_name,
-                                      processed_at=datetime.now(UTC))
+            version = DocumentVersion(
+                document_id=doc.id,
+                version=1,
+                s3_key="live",
+                size_bytes=len(text),
+                sha256="0" * 64,
+                status=DocumentStatus.ready,
+                embedding_model=embedder.model_name,
+                processed_at=datetime.now(UTC),
+            )
             session.add(version)
             session.flush()
             chunks = chunk_sections(filename, extract_markdown(text))
             vectors = embedder.embed_texts([c.content for c in chunks])
             for chunk, vector in zip(chunks, vectors, strict=True):
-                session.add(DocumentChunk(document_version_id=version.id, document_id=doc.id, business_id=business_id,
-                                          chunk_index=chunk.index, heading=chunk.heading, content=chunk.content,
-                                          token_count=chunk.token_count, embedding=vector,
-                                          embedding_model=embedder.model_name))
+                session.add(
+                    DocumentChunk(
+                        document_version_id=version.id,
+                        document_id=doc.id,
+                        business_id=business_id,
+                        chunk_index=chunk.index,
+                        heading=chunk.heading,
+                        content=chunk.content,
+                        token_count=chunk.token_count,
+                        embedding=vector,
+                        embedding_model=embedder.model_name,
+                    )
+                )
             version.chunk_count = len(chunks)
             doc.active_version_id = version.id
     engine.dispose()
@@ -59,8 +75,9 @@ async def test_real_embeddings_and_grounded_answer(app) -> None:
             hit = any(expected in (p.heading or "") for p in result.passages)
             hits.append(hit)
             print(f"{'HIT ' if hit else 'MISS'} {question!r} -> {[p.heading for p in result.passages]}")
-        answered = await search(session, embedder, llm, business_id, "How much is the emergency call-out at night?",
-                                answer=True)
+        answered = await search(
+            session, embedder, llm, business_id, "How much is the emergency call-out at night?", answer=True
+        )
         unanswerable = await search(session, embedder, llm, business_id, "Do you sell used cars?", answer=True)
     print("answer:", answered.answer)
     print("unanswerable:", unanswerable.answer)

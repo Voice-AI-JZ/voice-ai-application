@@ -58,9 +58,7 @@ def customer_token(
         )
         .with_room_config(
             api.RoomConfiguration(
-                agents=[
-                    api.RoomAgentDispatch(agent_name=settings.agent_name, metadata=json.dumps(metadata))
-                ]
+                agents=[api.RoomAgentDispatch(agent_name=settings.agent_name, metadata=json.dumps(metadata))]
             )
         )
         .to_jwt()

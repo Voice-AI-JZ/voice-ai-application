@@ -48,9 +48,7 @@ def get_llm_dep(request: Request) -> LLM:
     return request.app.state.llm
 
 
-async def _search(
-    request: Request, session, business_id: uuid.UUID, body: SearchRequest, caller: str
-) -> SearchResult:
+async def _search(request: Request, session, business_id: uuid.UUID, body: SearchRequest, caller: str) -> SearchResult:
     rerank = request.app.state.settings.rag_rerank if body.rerank is None else body.rerank
     return await retrieval.search(
         session,
@@ -90,7 +88,11 @@ async def internal_search(
         body.rerank = False
     result = await _search(request, session, business_id, body, "voice")
     if call_id is not None and await session.get(Call, call_id) is not None:
-        await record_event(session, call_id, "tool.search_knowledge_base",
-                           {"query": body.query, "top": [p.heading for p in result.passages[:3]]})
+        await record_event(
+            session,
+            call_id,
+            "tool.search_knowledge_base",
+            {"query": body.query, "top": [p.heading for p in result.passages[:3]]},
+        )
         await session.commit()
     return result

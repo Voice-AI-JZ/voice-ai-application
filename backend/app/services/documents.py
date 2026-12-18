@@ -41,9 +41,7 @@ class FileKind:
 
 KINDS = {
     "pdf": FileKind("pdf", "application/pdf", (".pdf",)),
-    "docx": FileKind(
-        "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", (".docx",)
-    ),
+    "docx": FileKind("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", (".docx",)),
     "txt": FileKind("txt", "text/plain; charset=utf-8", (".txt",)),
     "md": FileKind("md", "text/markdown; charset=utf-8", (".md", ".markdown")),
 }
@@ -230,9 +228,7 @@ class _StoredUpload:
     version_id: str
 
 
-async def delete_document(
-    session: AsyncSession, redis, *, business_id: uuid.UUID, document_id: uuid.UUID
-) -> dict:
+async def delete_document(session: AsyncSession, redis, *, business_id: uuid.UUID, document_id: uuid.UUID) -> dict:
     """Remove a document everywhere, in a safe order.
 
     1) One Postgres transaction deletes the document (versions and chunks go with it through the FK cascades, so the

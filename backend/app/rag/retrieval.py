@@ -187,9 +187,7 @@ async def _rerank(llm: LLM, query: str, candidates: list[_Candidate]) -> list[_C
         return sorted(candidates, key=lambda c: (word_overlap(query, c.content), c.score), reverse=True)
     numbered = "\n\n".join(f"[{i}] {c.content[:1200]}" for i, c in enumerate(candidates))
     try:
-        data = await llm.complete_json(
-            RERANK_SYSTEM, f"Question: {query}\n\nPassages:\n{numbered}", operation="rerank"
-        )
+        data = await llm.complete_json(RERANK_SYSTEM, f"Question: {query}\n\nPassages:\n{numbered}", operation="rerank")
         scores = {int(s["id"]): float(s["score"]) for s in data.get("scores", [])}
     except (LLMError, KeyError, TypeError, ValueError) as exc:
         tm.rag_llm_failures.add(1, {"operation": "rerank"})

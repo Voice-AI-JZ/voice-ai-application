@@ -25,8 +25,9 @@ def engine():
 async def test_set_password_replaces_password_and_revokes_tokens(client: httpx.AsyncClient, engine) -> None:
     email = f"rotate-{uuid.uuid4().hex[:8]}@example.com"
     with Session(engine) as session:
-        session.add(User(email=email, password_hash=hash_password("OldPass123"), full_name="Rotate Me",
-                         role=UserRole.admin))
+        session.add(
+            User(email=email, password_hash=hash_password("OldPass123"), full_name="Rotate Me", role=UserRole.admin)
+        )
         session.commit()
 
     def login(password: str) -> httpx.Response:

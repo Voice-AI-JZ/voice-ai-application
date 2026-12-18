@@ -28,7 +28,11 @@ async def api():
 @respx.mock
 async def test_idempotent_call_recovers_from_connection_error_and_503(api) -> None:
     route = respx.post(f"{BASE}/internal/calls/{CALL}/ai-stopped").mock(
-        side_effect=[httpx.ConnectError("refused"), httpx.Response(503), httpx.Response(200, json={"state": "human_active"})]
+        side_effect=[
+            httpx.ConnectError("refused"),
+            httpx.Response(503),
+            httpx.Response(200, json={"state": "human_active"}),
+        ]
     )
     assert await api.ai_stopped(CALL, "vs", "h") == {"state": "human_active"}
     assert route.call_count == 3

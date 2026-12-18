@@ -15,6 +15,7 @@ from app.workers.voice_agent.prompts import LANGUAGE_NAMES
 
 logger = logging.getLogger(__name__)
 
+
 async def measured[T](tool: str, call: Awaitable[T]) -> T:
     """Record `voice.tool_latency{tool}` and `voice.tool_calls{tool, outcome}` around one API round trip.
     outcome: ok | rejected (4xx: taken slot, invalid details) | backend_error (unreachable or 5xx)."""
@@ -31,6 +32,7 @@ async def measured[T](tool: str, call: Awaitable[T]) -> T:
     finally:
         tm.voice_tool_latency.record(time.perf_counter() - start, {"tool": tool})
         tm.voice_tool_calls.add(1, {"tool": tool, "outcome": outcome})
+
 
 BACKEND_TROUBLE = "The booking system is not reachable right now. Apologise and offer to take a message or call back."
 

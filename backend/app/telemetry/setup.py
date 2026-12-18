@@ -45,7 +45,23 @@ BATCH_DELAY_MS = 2000
 SHUTDOWN_TIMEOUT_S = 5.0
 # Latency histograms are recorded in seconds; the SDK's default buckets (0..10000) are meant for milliseconds.
 SECONDS_BUCKETS = (
-    0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+    30.0,
+    60.0,
+    120.0,
+    300.0,
+    600.0,
+    1800.0,
 )
 CONSOLE_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
@@ -64,11 +80,7 @@ class Telemetry:
         if not self.enabled:
             return
         _run_bounded(
-            [
-                p.force_flush
-                for p in (self.tracer_provider, self.meter_provider, self.logger_provider)
-                if p is not None
-            ],
+            [p.force_flush for p in (self.tracer_provider, self.meter_provider, self.logger_provider) if p is not None],
             timeout_s,
         )
 

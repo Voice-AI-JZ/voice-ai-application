@@ -40,7 +40,9 @@ async def test_bad_date_is_rejected_without_calling_backend(tools) -> None:
 
 @respx.mock
 async def test_next_slots_none_available(tools) -> None:
-    respx.get(f"{BASE}/internal/calls/{CALL}/slots/next").mock(return_value=httpx.Response(200, json={"date": None, "slots": []}))
+    respx.get(f"{BASE}/internal/calls/{CALL}/slots/next").mock(
+        return_value=httpx.Response(200, json={"date": None, "slots": []})
+    )
     assert "no free appointment slots" in await tools.get_next_available_slots()
 
 
@@ -56,9 +58,14 @@ async def test_booking_success(tools) -> None:
 
 @respx.mock
 async def test_taken_slot_offers_alternatives(tools) -> None:
-    respx.post(f"{BASE}/internal/calls/{CALL}/bookings").mock(return_value=httpx.Response(409, json={"detail": "Slot already booked"}))
+    respx.post(f"{BASE}/internal/calls/{CALL}/bookings").mock(
+        return_value=httpx.Response(409, json={"detail": "Slot already booked"})
+    )
     respx.get(f"{BASE}/internal/calls/{CALL}/slots/next").mock(
-        return_value=httpx.Response(200, json={"date": "2026-11-03", "slots": [{**SLOT, "id": "s2", "start_time": "10:00", "end_time": "10:30"}]})
+        return_value=httpx.Response(
+            200,
+            json={"date": "2026-11-03", "slots": [{**SLOT, "id": "s2", "start_time": "10:00", "end_time": "10:30"}]},
+        )
     )
     out = await tools.book_appointment("s1", "Max", "max@example.com", "+4915112345678")
     assert "just taken" in out and "slot_id=s2" in out
@@ -84,7 +91,9 @@ async def test_save_details_tracks_preferred_language(tools) -> None:
 @respx.mock
 async def test_knowledge_search_strips_headers(tools) -> None:
     respx.post(f"{BASE}/internal/businesses/{BIZ}/knowledge/search").mock(
-        return_value=httpx.Response(200, json={"passages": [{"content": "Document: faq.md | Section: Fees\nThe fee is 89 EUR."}]})
+        return_value=httpx.Response(
+            200, json={"passages": [{"content": "Document: faq.md | Section: Fees\nThe fee is 89 EUR."}]}
+        )
     )
     out = await tools.search_knowledge_base("fee")
     assert "[1] The fee is 89 EUR." in out and "Document:" not in out
@@ -107,13 +116,30 @@ async def test_handoff_outcomes(tools, status, expected) -> None:
 
 def test_prompt_contains_business_facts_and_rules() -> None:
     context = {
-        "business": {"name": "Müller Haustechnik GmbH", "description": "Plumbing", "services": "Boiler repair",
-                     "opening_hours": "Mo–Fr 8–18", "address": "Berlin", "timezone": "Europe/Berlin"},
-        "today": "2026-11-02", "weekday": "Monday", "caller_number": "+494066969101",
+        "business": {
+            "name": "Müller Haustechnik GmbH",
+            "description": "Plumbing",
+            "services": "Boiler repair",
+            "opening_hours": "Mo–Fr 8–18",
+            "address": "Berlin",
+            "timezone": "Europe/Berlin",
+        },
+        "today": "2026-11-02",
+        "weekday": "Monday",
+        "caller_number": "+494066969101",
     }
     prompt = build_instructions(context)
-    for fact in ("Müller Haustechnik GmbH", "Boiler repair", "Mo–Fr 8–18", "Monday, 2026-11-02", "+494066969101",
-                 "search_knowledge_base", "request_human_handoff", "preferred_language", "john.smith@example.com"):
+    for fact in (
+        "Müller Haustechnik GmbH",
+        "Boiler repair",
+        "Mo–Fr 8–18",
+        "Monday, 2026-11-02",
+        "+494066969101",
+        "search_knowledge_base",
+        "request_human_handoff",
+        "preferred_language",
+        "john.smith@example.com",
+    ):
         assert fact in prompt
     assert "Müller Haustechnik GmbH" in greeting("Müller Haustechnik GmbH")
     assert "English" in greeting("X")

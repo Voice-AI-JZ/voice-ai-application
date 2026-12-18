@@ -30,15 +30,25 @@ async def call_id(client: httpx.AsyncClient, app) -> str:
     app.state.room_service = NoopRooms()
     for key in await app.state.redis.keys("ratelimit:callstart:*"):
         await app.state.redis.delete(key)
-    r = await client.post("/api/calls/start", json={"customerPhoneNumber": "+494066969102",
-                                                    "businessPhoneNumber": "+493023125100"})
+    r = await client.post(
+        "/api/calls/start", json={"customerPhoneNumber": "+494066969102", "businessPhoneNumber": "+493023125100"}
+    )
     return r.json()["callId"]
 
 
 @pytest.mark.parametrize(
     ("method", "path"),
-    [("POST", "worker-ready"), ("GET", "context"), ("POST", "transcript"), ("PATCH", "customer"),
-     ("GET", "slots/next"), ("POST", "bookings"), ("POST", "request-handoff"), ("POST", "ai-stopped"), ("POST", "end")],
+    [
+        ("POST", "worker-ready"),
+        ("GET", "context"),
+        ("POST", "transcript"),
+        ("PATCH", "customer"),
+        ("GET", "slots/next"),
+        ("POST", "bookings"),
+        ("POST", "request-handoff"),
+        ("POST", "ai-stopped"),
+        ("POST", "end"),
+    ],
 )
 async def test_internal_endpoints_require_token(client: httpx.AsyncClient, method: str, path: str) -> None:
     url = f"/internal/calls/{uuid.uuid4()}/{path}"
@@ -47,8 +57,9 @@ async def test_internal_endpoints_require_token(client: httpx.AsyncClient, metho
 
 
 async def test_worker_ready_registers_session(client: httpx.AsyncClient, app, call_id: str) -> None:
-    r = await client.post(f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": "vs-123456789"},
-                          headers=INTERNAL)
+    r = await client.post(
+        f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": "vs-123456789"}, headers=INTERNAL
+    )
     assert r.status_code == 200
     live = await app.state.redis.hgetall(call_key(call_id))
     assert live["voice_session_id"] == "vs-123456789" and live["state"] == "ai_active"
@@ -68,14 +79,23 @@ async def test_context_contains_business_facts(client: httpx.AsyncClient, call_i
 
 
 async def test_transcript_is_ordered_and_idempotent(client: httpx.AsyncClient, call_id: str) -> None:
-    entries = [(0, "agent", "Guten Tag, Müller Haustechnik"), (1, "customer", "Hello, I need a plumber"),
-               (2, "agent", "Of course, how can I help?")]
+    entries = [
+        (0, "agent", "Guten Tag, Müller Haustechnik"),
+        (1, "customer", "Hello, I need a plumber"),
+        (2, "agent", "Of course, how can I help?"),
+    ]
     for seq, speaker, text in entries:
-        r = await client.post(f"/internal/calls/{call_id}/transcript",
-                              json={"seq": seq, "speaker": speaker, "text": text}, headers=INTERNAL)
+        r = await client.post(
+            f"/internal/calls/{call_id}/transcript",
+            json={"seq": seq, "speaker": speaker, "text": text},
+            headers=INTERNAL,
+        )
         assert r.json() == {"stored": True}
-    dup = await client.post(f"/internal/calls/{call_id}/transcript",
-                            json={"seq": 1, "speaker": "customer", "text": "Hello, I need a plumber"}, headers=INTERNAL)
+    dup = await client.post(
+        f"/internal/calls/{call_id}/transcript",
+        json={"seq": 1, "speaker": "customer", "text": "Hello, I need a plumber"},
+        headers=INTERNAL,
+    )
     assert dup.json() == {"stored": False}
     engine = sync_engine()
     with Session(engine) as session:
@@ -89,9 +109,17 @@ async def test_transcript_is_ordered_and_idempotent(client: httpx.AsyncClient, c
 
 
 async def test_customer_details_saved_on_call(client: httpx.AsyncClient, app, call_id: str) -> None:
-    r = await client.patch(f"/internal/calls/{call_id}/customer",
-                           json={"name": "Max Mustermann", "email": "max@example.com", "phone": "+49 151 1234567",
-                                 "preferred_language": "de", "concern": "Leaking tap in the kitchen"}, headers=INTERNAL)
+    r = await client.patch(
+        f"/internal/calls/{call_id}/customer",
+        json={
+            "name": "Max Mustermann",
+            "email": "max@example.com",
+            "phone": "+49 151 1234567",
+            "preferred_language": "de",
+            "concern": "Leaking tap in the kitchen",
+        },
+        headers=INTERNAL,
+    )
     assert r.status_code == 200
     assert set(r.json()["saved"]) == {"name", "email", "phone", "preferred_language", "concern"}
     engine = sync_engine()
@@ -99,7 +127,11 @@ async def test_customer_details_saved_on_call(client: httpx.AsyncClient, app, ca
         call = session.get(Call, uuid.UUID(call_id))
     engine.dispose()
     assert (call.customer_name, call.customer_email, call.customer_phone, call.preferred_language) == (
-        "Max Mustermann", "max@example.com", "+491511234567", "de")
+        "Max Mustermann",
+        "max@example.com",
+        "+491511234567",
+        "de",
+    )
     assert call.customer_concern == "Leaking tap in the kitchen"
     assert await app.state.redis.hget(call_key(call_id), "preferred_language") == "de"
     bad = await client.patch(f"/internal/calls/{call_id}/customer", json={"preferred_language": "xx"}, headers=INTERNAL)
@@ -108,17 +140,26 @@ async def test_customer_details_saved_on_call(client: httpx.AsyncClient, app, ca
 
 async def test_agent_booking_is_marked_ai_and_linked_to_call(client: httpx.AsyncClient, call_id: str) -> None:
     owner = await login(client, "business")
-    created = await client.post("/api/business/slots", headers=auth(owner),
-                                json={"date": berlin_day(1).isoformat(), "start_time": "06:00", "end_time": "06:30"})
+    created = await client.post(
+        "/api/business/slots",
+        headers=auth(owner),
+        json={"date": berlin_day(1).isoformat(), "start_time": "06:00", "end_time": "06:30"},
+    )
     assert created.status_code in (201, 409), created.text
     nxt = (await client.get(f"/internal/calls/{call_id}/slots/next", headers=INTERNAL)).json()
     assert nxt["date"] and nxt["slots"]
-    on_day = (await client.get(f"/internal/calls/{call_id}/slots", params={"date": nxt["date"]}, headers=INTERNAL)).json()
+    on_day = (
+        await client.get(f"/internal/calls/{call_id}/slots", params={"date": nxt["date"]}, headers=INTERNAL)
+    ).json()
     assert {s["id"] for s in on_day["slots"]} == {s["id"] for s in nxt["slots"]}
 
     slot_id = nxt["slots"][0]["id"]
-    body = {"slot_id": slot_id, "customer_name": "Max Mustermann", "customer_email": "max@example.com",
-            "customer_phone": "+4915112345678"}
+    body = {
+        "slot_id": slot_id,
+        "customer_name": "Max Mustermann",
+        "customer_email": "max@example.com",
+        "customer_phone": "+4915112345678",
+    }
     r = await client.post(f"/internal/calls/{call_id}/bookings", json=body, headers=INTERNAL)
     assert r.status_code == 201, r.text
     assert r.json()["booking"]["booked_by"] == "ai"
@@ -128,7 +169,9 @@ async def test_agent_booking_is_marked_ai_and_linked_to_call(client: httpx.Async
 
     engine = sync_engine()
     with Session(engine) as session:
-        booking = session.scalar(sa.select(Booking).where(Booking.slot_id == uuid.UUID(slot_id), Booking.status == "booked"))
+        booking = session.scalar(
+            sa.select(Booking).where(Booking.slot_id == uuid.UUID(slot_id), Booking.status == "booked")
+        )
     engine.dispose()
     assert booking.booked_by_type.value == "ai" and str(booking.call_id) == call_id
 
@@ -141,6 +184,7 @@ async def test_end_endpoint_ends_call(client: httpx.AsyncClient, app, call_id: s
     r = await client.post(f"/internal/calls/{call_id}/end", json={"reason": "customer_disconnected"}, headers=INTERNAL)
     assert r.json() == {"ended": True}
     assert await app.state.redis.hget(call_key(call_id), "state") == "ended"
-    r = await client.post(f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": "vs-late-12345"},
-                          headers=INTERNAL)
+    r = await client.post(
+        f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": "vs-late-12345"}, headers=INTERNAL
+    )
     assert r.status_code == 409  # a late worker cannot revive an ended call

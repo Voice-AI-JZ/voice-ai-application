@@ -55,8 +55,13 @@ async def call_context(session, call: Call, redis) -> dict:
         "handoff_reason": call.handoff_reason,
         "started_at": call.started_at.isoformat(),
         "transcript": [
-            {"seq": e.seq, "speaker": e.speaker, "text": e.text, "language": e.language,
-             "created_at": e.created_at.isoformat()}
+            {
+                "seq": e.seq,
+                "speaker": e.speaker,
+                "text": e.text,
+                "language": e.language,
+                "created_at": e.created_at.isoformat(),
+            }
             for e in entries
         ],
     }
@@ -74,8 +79,14 @@ async def _load_for_receptionist(session, redis, call_id: uuid.UUID, user) -> Ca
 
 
 @router.post("/calls/{call_id}/accept")
-async def accept(call_id: uuid.UUID, body: HandoffBody, request: Request, user: ReceptionistUser,
-                 session: SessionDep, redis: RedisDep) -> dict:
+async def accept(
+    call_id: uuid.UUID,
+    body: HandoffBody,
+    request: Request,
+    user: ReceptionistUser,
+    session: SessionDep,
+    redis: RedisDep,
+) -> dict:
     result = await _service(request).accept(str(call_id), body.handoff_id, str(user.id))
     if result == 0:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="This call offer is no longer available")
@@ -99,8 +110,14 @@ async def decline(call_id: uuid.UUID, body: HandoffBody, request: Request, user:
 
 
 @router.post("/calls/{call_id}/receptionist-ready")
-async def receptionist_ready(call_id: uuid.UUID, body: HandoffBody, request: Request, user: ReceptionistUser,
-                             session: SessionDep, redis: RedisDep) -> dict:
+async def receptionist_ready(
+    call_id: uuid.UUID,
+    body: HandoffBody,
+    request: Request,
+    user: ReceptionistUser,
+    session: SessionDep,
+    redis: RedisDep,
+) -> dict:
     live = await redis.hgetall(call_key(str(call_id)))
     if live.get("receptionist_id") != str(user.id) or live.get("handoff_id") != body.handoff_id:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="This call is not assigned to you")
@@ -122,8 +139,9 @@ async def receptionist_ready(call_id: uuid.UUID, body: HandoffBody, request: Req
 
 
 @router.post("/calls/{call_id}/complete")
-async def complete(call_id: uuid.UUID, request: Request, user: ReceptionistUser, session: SessionDep,
-                   redis: RedisDep) -> dict:
+async def complete(
+    call_id: uuid.UUID, request: Request, user: ReceptionistUser, session: SessionDep, redis: RedisDep
+) -> dict:
     call = await session.get(Call, call_id)
     if call is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Call not found")

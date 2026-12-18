@@ -29,8 +29,15 @@ def signed(settings, body: dict, *, secret: str | None = None) -> tuple[str, dic
     return raw, {"Authorization": token, "Content-Type": "application/webhook+json"}
 
 
-def event(kind: str, call_id: str, identity: str | None = None, *, participant_kind: str = "STANDARD",
-          event_id: str | None = None, room: str | None = None) -> dict:
+def event(
+    kind: str,
+    call_id: str,
+    identity: str | None = None,
+    *,
+    participant_kind: str = "STANDARD",
+    event_id: str | None = None,
+    room: str | None = None,
+) -> dict:
     body = {"event": kind, "id": event_id or uuid.uuid4().hex, "room": {"name": room or f"call-{call_id}"}}
     if identity:
         body["participant"] = {"identity": identity, "kind": participant_kind}
@@ -49,14 +56,23 @@ async def accepted_call(env, name: str = "ravi") -> tuple[str, str, str, str]:
     call_id = await new_call(env, vs)
     rid, token = env["ids"][name]
     offer = await request(env, call_id, "hi")
-    await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]},
-                             headers={"Authorization": f"Bearer {token}"})
+    await env["client"].post(
+        f"/api/calls/{call_id}/accept",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     await post(env, event("participant_joined", call_id, f"receptionist-{rid}"))
-    r = await env["client"].post(f"/api/calls/{call_id}/receptionist-ready", json={"handoff_id": offer["handoff_id"]},
-                                 headers={"Authorization": f"Bearer {token}"})
+    r = await env["client"].post(
+        f"/api/calls/{call_id}/receptionist-ready",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert r.json() == {"state": "human_connecting"}, r.text
-    r = await env["client"].post(f"/internal/calls/{call_id}/ai-stopped",
-                                 json={"voice_session_id": vs, "handoff_id": offer["handoff_id"]}, headers=INTERNAL)
+    r = await env["client"].post(
+        f"/internal/calls/{call_id}/ai-stopped",
+        json={"voice_session_id": vs, "handoff_id": offer["handoff_id"]},
+        headers=INTERNAL,
+    )
     assert r.status_code == 200
     return call_id, rid, offer["handoff_id"], vs
 
@@ -98,8 +114,10 @@ async def test_room_finished_and_unrelated_rooms(env) -> None:
     assert unknown.json()["result"] == "ignored: unknown call"
     egress = await post(env, event("participant_left", call_id, "EG_123", participant_kind="EGRESS"))
     assert egress.json()["result"] == "ignored: unknown participant"
-    assert (await post(env, event("track_published", call_id))).json() == {"handled": False,
-                                                                           "result": "ignored: event type"}
+    assert (await post(env, event("track_published", call_id))).json() == {
+        "handled": False,
+        "result": "ignored: event type",
+    }
 
 
 async def test_receptionist_drop_ends_call_after_grace_unless_they_return(env, monkeypatch) -> None:
@@ -129,11 +147,17 @@ async def test_agent_leaving_while_handing_over_opens_the_line(env) -> None:
     call_id = await new_call(env, vs)
     rid, token = env["ids"]["ravi"]
     offer = await request(env, call_id, "hi")
-    await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]},
-                             headers={"Authorization": f"Bearer {token}"})
+    await env["client"].post(
+        f"/api/calls/{call_id}/accept",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     await post(env, event("participant_joined", call_id, f"receptionist-{rid}"))
-    await env["client"].post(f"/api/calls/{call_id}/receptionist-ready", json={"handoff_id": offer["handoff_id"]},
-                             headers={"Authorization": f"Bearer {token}"})
+    await env["client"].post(
+        f"/api/calls/{call_id}/receptionist-ready",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert await state(env, call_id) == "human_connecting"
     # The AI job died before confirming ai-stopped; its participant leaves the room.
     r = await post(env, event("participant_left", call_id, "agent-AJ_1", participant_kind="AGENT"))
@@ -161,14 +185,21 @@ async def test_receptionist_join_recorded_in_hash_skips_livekit_lookup(env) -> N
     call_id = await new_call(env, uuid.uuid4().hex)
     rid, token = env["ids"]["ravi"]
     offer = await request(env, call_id, "hi")
-    await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]},
-                             headers={"Authorization": f"Bearer {token}"})
-    not_yet = await env["client"].post(f"/api/calls/{call_id}/receptionist-ready",
-                                       json={"handoff_id": offer["handoff_id"]},
-                                       headers={"Authorization": f"Bearer {token}"})
+    await env["client"].post(
+        f"/api/calls/{call_id}/accept",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    not_yet = await env["client"].post(
+        f"/api/calls/{call_id}/receptionist-ready",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert not_yet.status_code == 409  # FakeRooms lists nobody and no webhook arrived
     await post(env, event("participant_joined", call_id, f"receptionist-{rid}"))
-    ready = await env["client"].post(f"/api/calls/{call_id}/receptionist-ready",
-                                     json={"handoff_id": offer["handoff_id"]},
-                                     headers={"Authorization": f"Bearer {token}"})
+    ready = await env["client"].post(
+        f"/api/calls/{call_id}/receptionist-ready",
+        json={"handoff_id": offer["handoff_id"]},
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert ready.json() == {"state": "human_connecting"}

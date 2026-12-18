@@ -25,6 +25,7 @@ SIMULATED_CALLERS = [
     ("+494066969104", "Caller speaks Spanish"),
 ]
 
+
 class SimulatedLine(BaseModel):
     id: str
     customerPhoneNumber: str

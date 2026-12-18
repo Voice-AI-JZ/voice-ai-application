@@ -1,7 +1,7 @@
 """Celery application. Redis is the broker; job state lives in Postgres, so no result backend is needed.
 
-    celery -A app.workers.celery_app worker -Q ingestion --loglevel=INFO            (Linux)
-    celery -A app.workers.celery_app worker -Q ingestion --pool=solo --loglevel=INFO (Windows dev)
+celery -A app.workers.celery_app worker -Q ingestion --loglevel=INFO            (Linux)
+celery -A app.workers.celery_app worker -Q ingestion --pool=solo --loglevel=INFO (Windows dev)
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ TASK_TIME_LIMIT_S = 1800
 VISIBILITY_TIMEOUT_S = 3600
 
 settings = get_settings()
-
 
 
 def broker_ssl_options(url: str) -> dict | None:

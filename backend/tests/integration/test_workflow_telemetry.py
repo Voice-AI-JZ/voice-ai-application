@@ -63,7 +63,9 @@ async def test_sign_in_outcomes(client: httpx.AsyncClient, app, grows, monkeypat
     email, password = SEED_LOGINS["business"]
 
     async def attempt(pw: str) -> int:
-        return (await client.post("/api/auth/login", json={"email": email, "password": pw, "role": "business"})).status_code
+        return (
+            await client.post("/api/auth/login", json={"email": email, "password": pw, "role": "business"})
+        ).status_code
 
     with grows(("voiceai.auth.logins", {"role": "business", "result": "ok"})):
         assert await attempt(password) == 200
@@ -83,7 +85,9 @@ async def test_call_start_failures_by_reason(client: httpx.AsyncClient, app, gro
     body = {"customerPhoneNumber": "+494066969101", "businessPhoneNumber": "+493023125100"}
 
     with grows(("voiceai.calls.start_failed", {"reason": "unknown_number"})):
-        assert (await client.post("/api/calls/start", json={**body, "businessPhoneNumber": "+4930000000"})).status_code == 404
+        assert (
+            await client.post("/api/calls/start", json={**body, "businessPhoneNumber": "+4930000000"})
+        ).status_code == 404
 
     def not_configured(*_a, **_k):
         raise livekit_service.LiveKitNotConfigured("missing")
@@ -133,11 +137,18 @@ async def test_call_start_counts_a_redis_outage(client: httpx.AsyncClient, app, 
 async def test_booking_outcomes_and_span(client: httpx.AsyncClient, app, env, grows, telemetry) -> None:
     owner = auth(await login(client, "business"))
     day = berlin_day(40).isoformat()
-    slot = (await client.post("/api/business/slots", headers=owner,
-                              json={"date": day, "start_time": "09:00", "end_time": "09:30"})).json()
+    slot = (
+        await client.post(
+            "/api/business/slots", headers=owner, json={"date": day, "start_time": "09:00", "end_time": "09:30"}
+        )
+    ).json()
     call_id = await new_call(env, uuid.uuid4().hex)
-    body = {"slot_id": slot["id"], "customer_name": "Erika Muster", "customer_email": "erika@example.org",
-            "customer_phone": "+4915112345678"}
+    body = {
+        "slot_id": slot["id"],
+        "customer_name": "Erika Muster",
+        "customer_email": "erika@example.org",
+        "customer_phone": "+4915112345678",
+    }
     url = f"/internal/calls/{call_id}/bookings"
     telemetry.clear()
     with grows(("voiceai.bookings", {"action": "book", "by": "ai", "outcome": "ok"})):
@@ -167,20 +178,36 @@ async def test_booking_outcomes_and_span(client: httpx.AsyncClient, app, env, gr
 async def test_a_failed_booking_never_exports_the_caller(client, env, telemetry, monkeypatch) -> None:
     """AC-A5/A6 end to end: a database error inside a booking, with the caller's data as statement parameters."""
     owner = auth(await login(client, "business"))
-    slot = (await client.post("/api/business/slots", headers=owner, json={
-        "date": berlin_day(41).isoformat(), "start_time": "10:00", "end_time": "10:30"})).json()
+    slot = (
+        await client.post(
+            "/api/business/slots",
+            headers=owner,
+            json={"date": berlin_day(41).isoformat(), "start_time": "10:00", "end_time": "10:30"},
+        )
+    ).json()
     call_id = await new_call(env, uuid.uuid4().hex)
     engine = sync_engine()
     with engine.begin() as conn:
-        conn.execute(sa.text("ALTER TABLE bookings ADD CONSTRAINT forced_failure CHECK (customer_name <> 'Erika Muster') NOT VALID"))
+        conn.execute(
+            sa.text(
+                "ALTER TABLE bookings ADD CONSTRAINT forced_failure CHECK (customer_name <> 'Erika Muster') NOT VALID"
+            )
+        )
     telemetry.clear()
     failed_requests = telemetry.histogram_count("http.server.request.duration", **{"http.response.status_code": 500})
     try:
         transport = httpx.ASGITransport(app=env["app"])  # nothing escapes to the server any more
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
-            r = await c.post(f"/internal/calls/{call_id}/bookings?note=secret-query", headers=INTERNAL, json={
-                "slot_id": slot["id"], "customer_name": "Erika Muster", "customer_email": "erika@example.org",
-                "customer_phone": "+4915112345678"})
+            r = await c.post(
+                f"/internal/calls/{call_id}/bookings?note=secret-query",
+                headers=INTERNAL,
+                json={
+                    "slot_id": slot["id"],
+                    "customer_name": "Erika Muster",
+                    "customer_email": "erika@example.org",
+                    "customer_phone": "+4915112345678",
+                },
+            )
         assert r.status_code == 500
     finally:
         with engine.begin() as conn:
@@ -200,7 +227,9 @@ async def test_a_failed_booking_never_exports_the_caller(client, env, telemetry,
     # AC-A6: exactly one ERROR record with the traceback and the request's trace id.
     failures = [r for r in records if str(r.body).startswith("Unhandled error in POST")]
     [failure] = failures
-    server = next(s for s in spans if s.kind == trace.SpanKind.SERVER and s.attributes.get("http.route", "").endswith("/bookings"))
+    server = next(
+        s for s in spans if s.kind == trace.SpanKind.SERVER and s.attributes.get("http.route", "").endswith("/bookings")
+    )
     assert failure.trace_id == server.context.trace_id and failure.severity_text == "ERROR"
     # What the dashboards and the 5xx alert read: the span's status and the request metric.
     assert server.status.status_code == trace.StatusCode.ERROR
@@ -233,8 +262,11 @@ async def test_handoff_response_times_and_rejections(env, grows, telemetry) -> N
         stale = {"handoff_id": uuid.uuid4().hex}
         assert (await client.post(f"/api/calls/{call_id}/accept", json=stale, headers=ravi)).status_code == 409
     with grows(("voiceai.handoff.rejected", {"transition": "ai_stopped"})):
-        r = await client.post(f"/internal/calls/{call_id}/ai-stopped", headers=INTERNAL,
-                              json={"voice_session_id": "someone-else", "handoff_id": offer["handoff_id"]})
+        r = await client.post(
+            f"/internal/calls/{call_id}/ai-stopped",
+            headers=INTERNAL,
+            json={"voice_session_id": "someone-else", "handoff_id": offer["handoff_id"]},
+        )
         assert r.status_code == 409
     await client.post(f"/api/calls/{call_id}/complete", headers=ravi)
 
@@ -338,18 +370,25 @@ async def test_knowledge_search_outcomes(client, app, grows, telemetry) -> None:
 
     owner = auth(await login(client, "business"))
     with grows(("voiceai.rag.searches", {"caller": "business"})):
-        assert (await client.post("/api/business/knowledge/search", json={"query": "boiler"}, headers=owner)).status_code == 200
+        assert (
+            await client.post("/api/business/knowledge/search", json={"query": "boiler"}, headers=owner)
+        ).status_code == 200
 
     with grows(("voiceai.rag.searches", {"caller": "voice", "outcome": "error"})), pytest.raises(RuntimeError):
         async with app.state.sessionmaker() as session:
-            await retrieval.search(session, BrokenEmbedder(), BrokenLLM(), uuid.UUID(business["business_id"]), "price", caller="voice")
+            await retrieval.search(
+                session, BrokenEmbedder(), BrokenLLM(), uuid.UUID(business["business_id"]), "price", caller="voice"
+            )
 
 
 async def test_silent_llm_fallbacks_are_counted(grows) -> None:
-    passage = retrieval.Passage(chunk_id="c", document_id="d", filename="f", heading=None, page=None, content="t",
-                                score=1.0, sources=[])
+    passage = retrieval.Passage(
+        chunk_id="c", document_id="d", filename="f", heading=None, page=None, content="t", score=1.0, sources=[]
+    )
     candidate = retrieval._Candidate(uuid.uuid4(), uuid.uuid4(), "f", None, None, "t")
-    with grows(("voiceai.rag.llm_failures", {"operation": "rerank"}), ("voiceai.rag.llm_failures", {"operation": "answer"})):
+    with grows(
+        ("voiceai.rag.llm_failures", {"operation": "rerank"}), ("voiceai.rag.llm_failures", {"operation": "answer"})
+    ):
         assert await retrieval._rerank(BrokenLLM(), "q", [candidate]) == [candidate]
         assert await retrieval._answer(BrokenLLM(), "q", [passage]) == retrieval.NOT_FOUND_ANSWER
 
@@ -371,6 +410,7 @@ async def test_document_upload_and_delete_outcomes(client, app, grows, monkeypat
         m.setattr(app.state.settings, "max_upload_mb", 0)
         assert (await upload("big.md", b"x" * 200_000)).status_code == 413
     with monkeypatch.context() as m, grows(("voiceai.documents.uploads", {"outcome": "storage_failed"})):
+
         def unavailable(*_a, **_k):
             raise OSError("s3 unavailable")
 
@@ -411,9 +451,15 @@ async def test_system_gauges_read_the_live_state(env, app) -> None:
 
         failed = read.outbox_failed()
         with engine.begin() as conn:
-            conn.execute(sa.insert(OutboxEvent).values(
-                id=uuid.uuid4(), event_type="unit.test", aggregate_id=uuid.uuid4(), payload={},
-                status=OutboxStatus.failed))
+            conn.execute(
+                sa.insert(OutboxEvent).values(
+                    id=uuid.uuid4(),
+                    event_type="unit.test",
+                    aggregate_id=uuid.uuid4(),
+                    payload={},
+                    status=OutboxStatus.failed,
+                )
+            )
         assert read.outbox_failed() == failed + 1
     finally:
         with engine.begin() as conn:
@@ -476,8 +522,27 @@ def test_ingestion_engine_produces_query_spans(telemetry, monkeypatch) -> None:
 
 
 ALLOWED_LABELS = {
-    "reason", "previous_state", "result", "outcome", "how", "kind", "acted", "event", "role", "event_type", "stage",
-    "tool", "transition", "detected_via", "state", "action", "by", "caller", "operation", "task", "provider",
+    "reason",
+    "previous_state",
+    "result",
+    "outcome",
+    "how",
+    "kind",
+    "acted",
+    "event",
+    "role",
+    "event_type",
+    "stage",
+    "tool",
+    "transition",
+    "detected_via",
+    "state",
+    "action",
+    "by",
+    "caller",
+    "operation",
+    "task",
+    "provider",
     "recoverable",
 }
 
@@ -497,7 +562,8 @@ def test_domain_metrics_have_bounded_labels(telemetry) -> None:
                     seen += 1
                     assert set(point.attributes) <= ALLOWED_LABELS, (metric.name, dict(point.attributes))
                     for value in point.attributes.values():
-                        assert isinstance(value, bool) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:\- ]{0,48}", str(value)), (
-                            metric.name, value)
+                        assert isinstance(value, bool) or re.fullmatch(
+                            r"[A-Za-z][A-Za-z0-9_.:\- ]{0,48}", str(value)
+                        ), (metric.name, value)
                         assert not re.search(r"[0-9a-f]{8}-?[0-9a-f]{4}", str(value)), (metric.name, value)
     assert seen > 20

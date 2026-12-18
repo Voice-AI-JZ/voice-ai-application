@@ -25,7 +25,14 @@ REDACTED = "[redacted]"
 # Attribute keys dropped outright. "data." is Celery's task-trace log extra (args, kwargs, return value), "chat_item."
 # LiveKit's conversation records.
 DROP_PREFIXES = (
-    "lk.pii.", "enduser.", "user.", "gen_ai.input.", "gen_ai.output.", "gen_ai.tool.call.", "data.", "chat_item.",
+    "lk.pii.",
+    "enduser.",
+    "user.",
+    "gen_ai.input.",
+    "gen_ai.output.",
+    "gen_ai.tool.call.",
+    "data.",
+    "chat_item.",
 )
 DROP_KEYS = frozenset(
     {
@@ -55,8 +62,12 @@ MAX_STACKTRACE_LENGTH = 16_384
 # Order matters: whole structures (parameter lists, DETAIL values, URLs) before the patterns inside them.
 _SCRUBBERS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\[parameters: .*?\](?=\s*(?:\n|$|\(Background))", re.S), f"[parameters: {REDACTED}]"),
-    (re.compile(r"(Key \([^\n]*?\)=)\([^\n]*?\)(?= (?:already exists|is not present|is still referenced|conflicts))"),
-     rf"\1({REDACTED})"),
+    (
+        re.compile(
+            r"(Key \([^\n]*?\)=)\([^\n]*?\)(?= (?:already exists|is not present|is still referenced|conflicts))"
+        ),
+        rf"\1({REDACTED})",
+    ),
     (re.compile(r"(conflicts with existing key \([^\n]*?\)=)\([^\n]*\)"), rf"\1({REDACTED})"),
     (re.compile(r"(Failing row contains )\([^\n]*\)"), rf"\1({REDACTED})"),
     (re.compile(r"(://)[^\s/@:]+:[^\s/@]+@"), rf"\1{REDACTED}@"),
@@ -64,8 +75,10 @@ _SCRUBBERS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\beyJ[\w-]{8,}\.[\w-]+\.[\w-]*"), REDACTED),  # JWT (access, LiveKit and webhook tokens)
     (re.compile(r"(?i)\b(bearer|basic)\s+[\w.~+/=-]{8,}"), rf"\1 {REDACTED}"),
     (re.compile(r"\b(?:sk-|glc_|glsa_|AKIA)[\w=-]{8,}"), REDACTED),
-    (re.compile(r"(?i)\b(ticket|access_token|token|api[_-]?key|password|passwd|secret)=[^\s&'\")]+"),
-     rf"\1={REDACTED}"),
+    (
+        re.compile(r"(?i)\b(ticket|access_token|token|api[_-]?key|password|passwd|secret)=[^\s&'\")]+"),
+        rf"\1={REDACTED}",
+    ),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]*\w"), "[email]"),
     (re.compile(r"\+\d[\d ()/-]{6,}\d"), "[phone]"),
 )

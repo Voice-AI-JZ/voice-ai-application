@@ -1,7 +1,7 @@
 """LiveKit voice agent: one AgentSession per simulated phone call.
 
-    python -m app.workers.voice_agent dev      # development (auto-reload)
-    python -m app.workers.voice_agent start    # production
+python -m app.workers.voice_agent dev      # development (auto-reload)
+python -m app.workers.voice_agent start    # production
 """
 
 from __future__ import annotations
@@ -264,8 +264,14 @@ class SessionObserver:
             },
         )
         level = logging.WARNING if recoverable else logging.ERROR
-        logger.log(level, "Call %s: %s error in the voice session (%s, recoverable=%s)",
-                   self.call_id, provider, type(cause).__name__, recoverable)
+        logger.log(
+            level,
+            "Call %s: %s error in the voice session (%s, recoverable=%s)",
+            self.call_id,
+            provider,
+            type(cause).__name__,
+            recoverable,
+        )
 
     def on_close(self, event: Any) -> None:
         reason = getattr(getattr(event, "reason", None), "value", None) or "unknown"
@@ -273,8 +279,9 @@ class SessionObserver:
         self.span.set_attribute("voice.session_close_reason", reason)
         if reason == "error":
             self.span.set_status(trace.StatusCode.ERROR, "voice session closed on error")
-            logger.error("Call %s: the voice session closed on an unrecoverable error; the caller hears nothing",
-                         self.call_id)
+            logger.error(
+                "Call %s: the voice session closed on an unrecoverable error; the caller hears nothing", self.call_id
+            )
 
     def on_agent_state_changed(self, event: Any) -> None:
         if self.first_audio_s is None and getattr(event, "new_state", None) == "speaking":
@@ -443,7 +450,10 @@ async def entrypoint(ctx: JobContext) -> None:
     registered = asyncio.Event()
     control_task = asyncio.create_task(
         run_call_control(
-            redis, api, call_id, voice_session_id,
+            redis,
+            api,
+            call_id,
+            voice_session_id,
             ControlCallbacks(hand_over=hand_over, handoff_failed=handoff_failed, call_ended=call_ended),
             registered=registered,
         )
@@ -477,9 +487,7 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     await session.start(
-        agent=ReceptionistAgent(
-            build_instructions(context), tools, language_hint=lambda: recorder.last_user_language
-        ),
+        agent=ReceptionistAgent(build_instructions(context), tools, language_hint=lambda: recorder.last_user_language),
         room=ctx.room,
         # Listen only to the caller, never to a receptionist who joins later; the room must outlive this session.
         room_options=room_io.RoomOptions(participant_identity=customer, delete_room_on_close=False),

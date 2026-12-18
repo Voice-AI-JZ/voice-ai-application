@@ -135,9 +135,7 @@ ingestion_queue_wait = meter.create_histogram(
 ingestion_stage_duration = meter.create_histogram(
     "voiceai.ingestion.stage_duration", unit="s", description="Ingestion stage durations"
 )
-ingestion_jobs = meter.create_counter(
-    "voiceai.ingestion.jobs", unit="{job}", description="Ingestion task outcomes"
-)
+ingestion_jobs = meter.create_counter("voiceai.ingestion.jobs", unit="{job}", description="Ingestion task outcomes")
 ingestion_chunks = meter.create_histogram(
     "voiceai.ingestion.chunks", unit="{chunk}", description="Chunks produced per document"
 )
@@ -214,27 +212,39 @@ def register_system_gauges(read: SystemReaders) -> None:
         return [observe]
 
     meter.create_observable_gauge(
-        "voiceai.outbox.pending", callbacks=single(read.outbox_pending), unit="{event}",
+        "voiceai.outbox.pending",
+        callbacks=single(read.outbox_pending),
+        unit="{event}",
         description="Pending outbox rows",
     )
     meter.create_observable_gauge(
-        "voiceai.outbox.oldest_pending_age", callbacks=single(read.outbox_oldest_age_s), unit="s",
+        "voiceai.outbox.oldest_pending_age",
+        callbacks=single(read.outbox_oldest_age_s),
+        unit="s",
         description="Age of the oldest pending outbox row (0 when none): a growing value means nothing dispatches",
     )
     meter.create_observable_gauge(
-        "voiceai.outbox.failed", callbacks=single(read.outbox_failed), unit="{event}",
+        "voiceai.outbox.failed",
+        callbacks=single(read.outbox_failed),
+        unit="{event}",
         description="Outbox rows given up on: their documents or S3 purges need a human",
     )
     meter.create_observable_gauge(
-        "voiceai.calls.active", callbacks=by_state(read.calls_by_state), unit="{call}",
+        "voiceai.calls.active",
+        callbacks=by_state(read.calls_by_state),
+        unit="{call}",
         description="Calls that have not ended, by state",
     )
     meter.create_observable_gauge(
-        "voiceai.ingestion.queue_depth", callbacks=single(read.queue_depth), unit="{task}",
+        "voiceai.ingestion.queue_depth",
+        callbacks=single(read.queue_depth),
+        unit="{task}",
         description="Ingestion tasks waiting in Redis: growing means no worker is consuming",
     )
     meter.create_observable_gauge(
-        "voiceai.receptionists", callbacks=by_state(read.receptionists_by_state), unit="{receptionist}",
+        "voiceai.receptionists",
+        callbacks=by_state(read.receptionists_by_state),
+        unit="{receptionist}",
         description="Receptionists online (reachable for an offer) and busy (reserved by a call)",
     )
 

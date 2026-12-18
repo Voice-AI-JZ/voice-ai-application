@@ -21,9 +21,11 @@ We accept bank transfer, EC card and invoices payable within 14 days. Cash is ac
 
 def make_pdf(text_lines: list[str]) -> bytes:
     """A minimal valid single-page PDF with extractable text (no external dependency)."""
-    content = "BT /F1 12 Tf 72 720 Td 14 TL " + " ".join(
-        f"({line.replace('(', '[').replace(')', ']')}) Tj T*" for line in text_lines
-    ) + " ET"
+    content = (
+        "BT /F1 12 Tf 72 720 Td 14 TL "
+        + " ".join(f"({line.replace('(', '[').replace(')', ']')}) Tj T*" for line in text_lines)
+        + " ET"
+    )
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",

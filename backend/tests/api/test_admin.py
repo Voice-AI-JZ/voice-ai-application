@@ -11,8 +11,11 @@ pytestmark = pytest.mark.usefixtures("seeded")
 
 ADMIN_ROUTES = [
     ("GET", "/api/admin/receptionists", None),
-    ("POST", "/api/admin/receptionists", {"email": "x@egroup.demo", "full_name": "X Y", "password": "abc12345",
-                                          "languages": ["en"]}),
+    (
+        "POST",
+        "/api/admin/receptionists",
+        {"email": "x@egroup.demo", "full_name": "X Y", "password": "abc12345", "languages": ["en"]},
+    ),
     ("GET", "/api/admin/businesses", None),
     ("PUT", f"/api/admin/businesses/{uuid.uuid4()}/receptionists/{uuid.uuid4()}", None),
     ("DELETE", f"/api/admin/businesses/{uuid.uuid4()}/receptionists/{uuid.uuid4()}", None),

@@ -41,7 +41,9 @@ def test_german_e164_rejects(raw: str) -> None:
         validate_german_e164(raw)
 
 
-@pytest.mark.parametrize(("raw", "expected"), [("+91 98765 43210", "+919876543210"), ("0049 151 2345678", "+491512345678")])
+@pytest.mark.parametrize(
+    ("raw", "expected"), [("+91 98765 43210", "+919876543210"), ("0049 151 2345678", "+491512345678")]
+)
 def test_generic_phone(raw: str, expected: str) -> None:
     assert validate_phone(raw) == expected
 

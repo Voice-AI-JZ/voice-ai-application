@@ -5,8 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 LANGUAGE_NAMES = {
-    "de": "German", "en": "English", "es": "Spanish", "fr": "French", "it": "Italian",
-    "hi": "Hindi", "pt": "Portuguese", "nl": "Dutch", "ru": "Russian", "ja": "Japanese",
+    "de": "German",
+    "en": "English",
+    "es": "Spanish",
+    "fr": "French",
+    "it": "Italian",
+    "hi": "Hindi",
+    "pt": "Portuguese",
+    "nl": "Dutch",
+    "ru": "Russian",
+    "ja": "Japanese",
 }
 
 FILLER_LINES = {
@@ -71,15 +79,15 @@ def transfer_line(language: str | None) -> str:
 def build_instructions(context: dict[str, Any]) -> str:
     b = context["business"]
     languages = ", ".join(f"{code} = {name}" for code, name in LANGUAGE_NAMES.items())
-    return f"""You are the friendly phone receptionist of {b['name']}. You are an AI assistant answering a live phone call.
+    return f"""You are the friendly phone receptionist of {b["name"]}. You are an AI assistant answering a live phone call.
 
 # Business facts
-- About: {b['description']}
-- Services: {b['services']}
-- Opening hours: {b['opening_hours']}
-- Address: {b['address']}
-- Today is {context['weekday']}, {context['today']} (timezone {b['timezone']}).
-- The caller's phone number (caller ID) is {context['caller_number']}.
+- About: {b["description"]}
+- Services: {b["services"]}
+- Opening hours: {b["opening_hours"]}
+- Address: {b["address"]}
+- Today is {context["weekday"]}, {context["today"]} (timezone {b["timezone"]}).
+- The caller's phone number (caller ID) is {context["caller_number"]}.
 
 # Golden rules
 - Never claim an action you have not performed: only say you are checking, booking or transferring in the same turn

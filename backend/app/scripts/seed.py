@@ -152,8 +152,11 @@ def seed_demo_slots(session: Session, days: int = 7) -> int:
         for hour, minute in DEMO_SLOT_TIMES:
             start = datetime.combine(day, time(hour, minute), tzinfo=tz)
             session.add(
-                AppointmentSlot(business_id=business.id, start_at=start.astimezone(UTC),
-                                end_at=(start + timedelta(minutes=30)).astimezone(UTC))
+                AppointmentSlot(
+                    business_id=business.id,
+                    start_at=start.astimezone(UTC),
+                    end_at=(start + timedelta(minutes=30)).astimezone(UTC),
+                )
             )
             created += 1
     session.flush()

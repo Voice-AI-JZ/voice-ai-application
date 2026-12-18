@@ -15,8 +15,9 @@ pytestmark = [pytest.mark.livekit, pytest.mark.usefixtures("seeded")]
 
 async def _participants(room_name: str) -> list:
     s = get_settings()
-    client = api.LiveKitAPI(s.livekit_url.replace("wss://", "https://"), s.secret("livekit_api_key"),
-                            s.secret("livekit_api_secret"))
+    client = api.LiveKitAPI(
+        s.livekit_url.replace("wss://", "https://"), s.secret("livekit_api_key"), s.secret("livekit_api_secret")
+    )
     try:
         return list((await client.room.list_participants(api.ListParticipantsRequest(room=room_name))).participants)
     except api.TwirpError:
@@ -29,8 +30,11 @@ async def test_customer_joins_publishes_audio_and_hangup_deletes_room(client, ap
     app.state.room_service = RoomService(get_settings())  # real LiveKit for this test
     for key in await app.state.redis.keys("ratelimit:callstart:*"):
         await app.state.redis.delete(key)
-    started = (await client.post("/api/calls/start", json={"customerPhoneNumber": "+494066969102",
-                                                            "businessPhoneNumber": "+493023125100"})).json()
+    started = (
+        await client.post(
+            "/api/calls/start", json={"customerPhoneNumber": "+494066969102", "businessPhoneNumber": "+493023125100"}
+        )
+    ).json()
     room = rtc.Room()
     await room.connect(started["serverUrl"], started["participantToken"])
     source = rtc.AudioSource(48000, 1)
@@ -47,8 +51,9 @@ async def test_customer_joins_publishes_audio_and_hangup_deletes_room(client, ap
         print("participant:", customer.identity, "tracks:", [(t.type, t.source) for t in customer.tracks])
         assert any(t.type == 0 for t in customer.tracks)  # TrackType.AUDIO
     finally:
-        r = await client.post(f"/api/calls/{started['callId']}/hangup",
-                              headers={"X-Call-Token": started["customerAccessToken"]})
+        r = await client.post(
+            f"/api/calls/{started['callId']}/hangup", headers={"X-Call-Token": started["customerAccessToken"]}
+        )
         assert r.status_code == 200
         await asyncio.sleep(1)
         await room.disconnect()

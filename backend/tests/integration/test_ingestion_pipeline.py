@@ -72,7 +72,9 @@ def _drain_pending(engine) -> None:
     """Mark leftovers from other tests as dispatched so each test only sees its own outbox rows."""
     with Session(engine) as session, session.begin():
         session.execute(
-            sa.update(OutboxEvent).where(OutboxEvent.status == OutboxStatus.pending).values(status=OutboxStatus.dispatched)
+            sa.update(OutboxEvent)
+            .where(OutboxEvent.status == OutboxStatus.pending)
+            .values(status=OutboxStatus.dispatched)
         )
 
 
@@ -84,7 +86,9 @@ async def test_telemetry_follows_a_document_through_outbox_and_ingestion(client,
     assert upload_span.attributes["document.kind"] == "md" and upload_span.attributes["document.size_bytes"] > 0
     assert upload_span.parent is not None  # under the FastAPI server span of the upload request
     with Session(engine) as session:
-        [event] = session.scalars(sa.select(OutboxEvent).where(OutboxEvent.aggregate_id == uuid.UUID(upload_span.attributes["version_id"]))).all()
+        [event] = session.scalars(
+            sa.select(OutboxEvent).where(OutboxEvent.aggregate_id == uuid.UUID(upload_span.attributes["version_id"]))
+        ).all()
         assert event.payload["trace"]["traceparent"].split("-")[1] == f"{upload_span.context.trace_id:032x}"
 
     enqueued: list[str] = []
@@ -96,15 +100,28 @@ async def test_telemetry_follows_a_document_through_outbox_and_ingestion(client,
     [dispatch_span] = telemetry.finished_spans("outbox.dispatch", version_id=version_id)
     assert dispatch_span.context.trace_id == upload_span.context.trace_id  # one trace across the processes
     assert dispatch_span.parent.span_id == upload_span.context.span_id
-    assert dispatch_span.attributes["outbox.wait_s"] >= 0 and dispatch_span.attributes["outbox.event_type"] == "document.ingest"
+    assert (
+        dispatch_span.attributes["outbox.wait_s"] >= 0
+        and dispatch_span.attributes["outbox.event_type"] == "document.ingest"
+    )
     assert telemetry.histogram_count("voiceai.outbox.wait", event_type="document.ingest") >= 1
     assert telemetry.counter("voiceai.outbox.dispatched", event_type="document.ingest", result="ok") >= 1
 
     assert run_ingestion(enqueued[0], _deps(engine, recorder)) == "ready"
     [run_span] = telemetry.finished_spans("ingestion.run", version_id=enqueued[0])
     assert run_span.attributes["ingestion.result"] == "ready" and run_span.attributes["document.chunks"] > 0
-    stages = {s.name for s in telemetry.finished_spans() if s.parent is not None and s.parent.span_id == run_span.context.span_id}
-    assert {"ingestion.download", "ingestion.extract", "ingestion.chunk", "ingestion.embed", "ingestion.store"} <= stages
+    stages = {
+        s.name
+        for s in telemetry.finished_spans()
+        if s.parent is not None and s.parent.span_id == run_span.context.span_id
+    }
+    assert {
+        "ingestion.download",
+        "ingestion.extract",
+        "ingestion.chunk",
+        "ingestion.embed",
+        "ingestion.store",
+    } <= stages
     assert telemetry.histogram_count("voiceai.ingestion.stage_duration", stage="embed") == stage_counts_before + 1
     assert telemetry.counter("voiceai.ingestion.jobs", result="ready") >= 1
     assert telemetry.histogram_count("voiceai.ingestion.chunks") >= 1
@@ -133,7 +150,9 @@ async def test_upload_dispatch_ingest_ready(client, engine) -> None:
         document = session.get(Document, version.document_id)
         chunks = session.scalars(sa.select(DocumentChunk).where(DocumentChunk.document_version_id == version.id)).all()
         tsv_populated = session.scalar(
-            sa.select(sa.func.count()).where(DocumentChunk.document_version_id == version.id, DocumentChunk.tsv.is_not(None))
+            sa.select(sa.func.count()).where(
+                DocumentChunk.document_version_id == version.id, DocumentChunk.tsv.is_not(None)
+            )
         )
         outbox = session.scalar(sa.select(OutboxEvent).where(OutboxEvent.aggregate_id == version.id))
     assert version.status == DocumentStatus.ready
@@ -273,14 +292,24 @@ async def test_dispatcher_housekeeping_purges_old_rows_and_fails_stuck_versions(
     recent_v, stuck_v = _version(engine, recent["id"]), _version(engine, stuck["id"])
     long_ago = datetime.now(UTC) - timedelta(hours=3)
     with Session(engine) as session, session.begin():
-        session.execute(sa.update(DocumentVersion).where(DocumentVersion.id.in_([recent_v.id, stuck_v.id]))
-                        .values(status=DocumentStatus.processing, processing_started_at=datetime.now(UTC)))
-        session.execute(sa.update(DocumentVersion).where(DocumentVersion.id == stuck_v.id)
-                        .values(processing_started_at=long_ago))
-        session.execute(sa.update(OutboxEvent).where(OutboxEvent.aggregate_id == stuck_v.id)
-                        .values(status=OutboxStatus.dispatched, dispatched_at=datetime.now(UTC) - timedelta(days=30)))
-        session.execute(sa.update(OutboxEvent).where(OutboxEvent.aggregate_id == recent_v.id)
-                        .values(status=OutboxStatus.dispatched, dispatched_at=datetime.now(UTC)))
+        session.execute(
+            sa.update(DocumentVersion)
+            .where(DocumentVersion.id.in_([recent_v.id, stuck_v.id]))
+            .values(status=DocumentStatus.processing, processing_started_at=datetime.now(UTC))
+        )
+        session.execute(
+            sa.update(DocumentVersion).where(DocumentVersion.id == stuck_v.id).values(processing_started_at=long_ago)
+        )
+        session.execute(
+            sa.update(OutboxEvent)
+            .where(OutboxEvent.aggregate_id == stuck_v.id)
+            .values(status=OutboxStatus.dispatched, dispatched_at=datetime.now(UTC) - timedelta(days=30))
+        )
+        session.execute(
+            sa.update(OutboxEvent)
+            .where(OutboxEvent.aggregate_id == recent_v.id)
+            .values(status=OutboxStatus.dispatched, dispatched_at=datetime.now(UTC))
+        )
 
     recorder = Recorder()
     assert fail_stuck_processing(engine, recorder) == 1
@@ -291,8 +320,9 @@ async def test_dispatcher_housekeeping_purges_old_rows_and_fails_stuck_versions(
 
     assert purge_dispatched(engine, retention_days=7) >= 1
     with Session(engine) as session:
-        remaining = session.scalars(sa.select(OutboxEvent.aggregate_id)
-                                    .where(OutboxEvent.aggregate_id.in_([recent_v.id, stuck_v.id]))).all()
+        remaining = session.scalars(
+            sa.select(OutboxEvent.aggregate_id).where(OutboxEvent.aggregate_id.in_([recent_v.id, stuck_v.id]))
+        ).all()
     assert remaining == [recent_v.id]
 
 
@@ -308,8 +338,13 @@ def test_redelivery_guard_gives_up_after_repeated_crashes(engine) -> None:
     from app.redis_client import make_sync_redis
 
     redis_client = make_sync_redis(get_settings().redis_url)
-    deps = IngestionDeps(engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(),
-                         publish=lambda *_: None, redis=redis_client)
+    deps = IngestionDeps(
+        engine=engine,
+        storage=S3Storage(get_settings()),
+        embedder=MockEmbedder(),
+        publish=lambda *_: None,
+        redis=redis_client,
+    )
     vid = str(uuid.uuid4())
     try:
         assert ingestion.redelivery_exhausted(deps, vid, redelivered=False) is False

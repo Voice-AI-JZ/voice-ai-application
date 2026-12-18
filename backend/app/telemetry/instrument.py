@@ -50,9 +50,7 @@ def instrument_fastapi(app) -> None:
     if getattr(app, "_is_instrumented_by_opentelemetry", False):
         return
     try:
-        FastAPIInstrumentor.instrument_app(
-            app, excluded_urls=HEALTH_EXCLUDED_URLS, exclude_spans=["receive", "send"]
-        )
+        FastAPIInstrumentor.instrument_app(app, excluded_urls=HEALTH_EXCLUDED_URLS, exclude_spans=["receive", "send"])
     except Exception:
         logger.exception("Could not instrument the FastAPI app")
 

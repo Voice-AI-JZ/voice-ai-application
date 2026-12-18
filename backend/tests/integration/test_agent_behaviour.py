@@ -13,9 +13,17 @@ from app.workers.voice_agent.scripted_llm import ScriptedLLM, detect_language
 from app.workers.voice_agent.tools import ReceptionistTools
 
 CONTEXT = {
-    "business": {"name": "Müller Haustechnik GmbH", "description": "Plumbing", "services": "Boilers",
-                 "opening_hours": "Mo–Fr 8–18", "address": "Berlin", "timezone": "Europe/Berlin"},
-    "today": "2026-11-02", "weekday": "Monday", "caller_number": "+494066969101",
+    "business": {
+        "name": "Müller Haustechnik GmbH",
+        "description": "Plumbing",
+        "services": "Boilers",
+        "opening_hours": "Mo–Fr 8–18",
+        "address": "Berlin",
+        "timezone": "Europe/Berlin",
+    },
+    "today": "2026-11-02",
+    "weekday": "Monday",
+    "caller_number": "+494066969101",
 }
 
 

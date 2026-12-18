@@ -78,6 +78,7 @@ async def login(
     key = _failure_key(email, _client_ip(request))
 
     failures = int(await redis.get(key) or 0)
+
     def count(result: str) -> None:
         # The role comes from the request body, but it is an enum: bounded, and the identity never becomes a label.
         tm.auth_logins.add(1, {"role": body.role.value, "result": result})
