@@ -96,29 +96,52 @@ export function ReceptionistCallProvider({ children }: { children: ReactNode }) 
   const activeRef = useRef<ActiveCall | null>(null);
   activeRef.current = active;
 
-  // Recover an open offer or an active call after a reload.
-  useEffect(() => {
-    apiFetch<CurrentCallResponse>("/api/receptionist/current-call")
-      .then((res) => {
-        if (res.call && res.participantToken && res.serverUrl) {
-          const live = res.call.state === "human_active";
-          setActive({
-            callId: res.call.call_id,
-            handoffId: res.call.handoff_id ?? "",
-            businessId: res.call.business_id,
-            serverUrl: res.serverUrl,
-            participantToken: res.participantToken,
-            context: res.call,
-            status: live ? "live" : "joining",
-            liveSince: live ? Date.now() : null,
-            endedReason: null,
-          });
-        } else if (res.offer) {
-          setOffer(res.offer);
-        }
-      })
-      .catch(() => {});
+  // Recover an open offer or an active call after a page reload, and re-sync after a WebSocket reconnect (offers,
+  // acceptances and endings published while the socket was down are not replayed).
+  const recover = useCallback(async (resumed: boolean) => {
+    let res: CurrentCallResponse;
+    try {
+      res = await apiFetch<CurrentCallResponse>("/api/receptionist/current-call");
+    } catch {
+      return;
+    }
+    const call = res.call;
+    if (call && res.participantToken && res.serverUrl) {
+      const live = call.state === "human_active";
+      setOffer((current) => (current && current.call_id === call.call_id ? null : current));
+      setActive((current) =>
+        current && current.callId === call.call_id && current.status !== "ended"
+          ? { ...current, status: live ? "live" : current.status, liveSince: live ? (current.liveSince ?? Date.now()) : current.liveSince }
+          : {
+              callId: call.call_id,
+              handoffId: call.handoff_id ?? "",
+              businessId: call.business_id,
+              serverUrl: res.serverUrl!,
+              participantToken: res.participantToken!,
+              context: call,
+              status: live ? "live" : "joining",
+              liveSince: live ? Date.now() : null,
+              endedReason: null,
+            },
+      );
+    } else if (res.offer) {
+      setOffer(res.offer);
+    } else if (resumed) {
+      // Nothing open on the server any more: whatever we still show ended while we were offline.
+      setOffer(null);
+      setActive((current) =>
+        current && current.status !== "ended"
+          ? { ...current, status: "ended", endedReason: "The call ended while the connection was interrupted." }
+          : current,
+      );
+    }
   }, []);
+
+  useEffect(() => {
+    void recover(false);
+  }, [recover]);
+
+  useRealtimeEvent("connection.resumed", () => void recover(true));
 
   useRealtimeEvent("handoff.offered", (event) => {
     if (activeRef.current && activeRef.current.status !== "ended") return;

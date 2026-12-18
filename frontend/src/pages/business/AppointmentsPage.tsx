@@ -34,6 +34,8 @@ export function AppointmentsPage() {
 
   // Bookings made by receptionists or the AI show up without a reload.
   useRealtimeEvent("slot.updated", () => void reload());
+  // Events missed while the socket was down (e.g. during an API rollout) are not replayed: re-fetch.
+  useRealtimeEvent("connection.resumed", () => void reload());
 
   async function addSlot(event: FormEvent) {
     event.preventDefault();

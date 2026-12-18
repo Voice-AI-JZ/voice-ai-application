@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import ssl
+
 from celery import Celery
 from celery.signals import worker_init, worker_process_init, worker_process_shutdown
 
@@ -19,8 +21,17 @@ VISIBILITY_TIMEOUT_S = 3600
 
 settings = get_settings()
 
+
+
+def broker_ssl_options(url: str) -> dict | None:
+    """kombu refuses a `rediss://` broker URL without explicit certificate requirements; ElastiCache (in-transit
+    encryption) presents an Amazon-issued certificate that the system trust store verifies."""
+    return {"ssl_cert_reqs": ssl.CERT_REQUIRED} if url.startswith("rediss://") else None
+
+
 celery_app = Celery("voiceai", broker=settings.broker_url, include=["app.workers.ingestion"])
 celery_app.conf.update(
+    broker_use_ssl=broker_ssl_options(settings.broker_url),
     task_default_queue=INGESTION_QUEUE,
     task_serializer="json",
     accept_content=["json"],

@@ -1,28 +1,32 @@
-// Private telemetry collector for the Railway deployment (Grafana Alloy).
+// Per-environment OpenTelemetry collector (Grafana Alloy) on EKS, deployed by the voiceai Helm chart as a StatefulSet
+// (templates/alloy-*.yaml) with this file in a ConfigMap and an encrypted EBS volume at /var/lib/alloy.
 //
-//   api / voice / ingestion / dispatcher ──OTLP──► this service ──HTTPS──► Grafana Cloud (Loki, Tempo, Mimir)
+//   api / voice / ingestion / dispatcher ──OTLP──► voiceai-alloy:4317/4318 ──HTTPS──► Grafana Cloud (Loki, Tempo, Mimir)
 //
-// Receives OTLP from the other Railway services over the private network, strips anything that looks like
-// personal or secret data, batches, and forwards to Grafana Cloud's OTLP gateway. Exports wait in a file-backed
-// queue on the attached volume (/var/lib/alloy), so a Grafana Cloud outage of up to RETRY_MAX_ELAPSED (1 h by
-// default) or an Alloy restart loses nothing that was already accepted.
+// Receives OTLP from the environment's own pods (a NetworkPolicy admits only them), strips anything that looks like
+// personal or secret data, batches, and forwards to Grafana Cloud's OTLP gateway. Exports wait in a file-backed queue on
+// the persistent volume, so a Grafana Cloud outage of up to RETRY_MAX_ELAPSED (1 h by default) or a collector restart
+// loses nothing that was already accepted. When the disk queue is full the newest data is dropped (never back-pressure
+// on the application); the dropped and failed counts are exported as Alloy's own metrics.
 //
-// Environment (see docs/deployment.md §1.5):
+// Environment (Kubernetes Secret from AWS Secrets Manager via External Secrets; the rest from the chart):
 //   GRAFANA_CLOUD_OTLP_ENDPOINT   https://otlp-gateway-<region>.grafana.net/otlp
 //   GRAFANA_CLOUD_INSTANCE_ID     numeric stack instance id (basic-auth username)
 //   GRAFANA_CLOUD_API_TOKEN       access policy token with metrics:write, logs:write, traces:write
-//   ALLOY_QUEUE_DIR               /var/lib/alloy/queue (the Railway volume mount + /queue)
-//   ALLOY_MEMORY_LIMIT_MIB        soft memory limit for buffered telemetry (default 400)
+//   ALLOY_QUEUE_DIR               /var/lib/alloy/queue (on the persistent volume)
+//   ALLOY_MEMORY_LIMIT_MIB        soft memory limit for buffered telemetry (keep below the container limit)
+//   ALLOY_QUEUE_SIZE              sending-queue capacity in batches (default 20000)
+//   ALLOY_LISTEN_ADDR             receiver bind address (default 0.0.0.0; the cluster is IPv4)
+//   RETRY_MAX_ELAPSED             how long one batch is retried before it is dropped (default 1h)
 
 // ---------- receive ----------
 
 otelcol.receiver.otlp "services" {
-  // "[::]" listens on IPv6 and IPv4: Railway's private network is IPv6-first.
   grpc {
-    endpoint = "[::]:4317"
+    endpoint = string.format("%s:4317", coalesce(sys.env("ALLOY_LISTEN_ADDR"), "0.0.0.0"))
   }
   http {
-    endpoint = "[::]:4318"
+    endpoint = string.format("%s:4318", coalesce(sys.env("ALLOY_LISTEN_ADDR"), "0.0.0.0"))
   }
   output {
     traces  = [otelcol.processor.memory_limiter.guard.input]
@@ -141,7 +145,7 @@ otelcol.exporter.otlphttp "grafana_cloud" {
   sending_queue {
     enabled           = true
     num_consumers     = 4
-    queue_size        = 20000   // requests; ~1 h of this stack's peak telemetry at 5 s batches with margin
+    queue_size        = encoding.from_json(coalesce(sys.env("ALLOY_QUEUE_SIZE"), "20000")) // batches: ~1 h of peak at 5 s
     block_on_overflow = false   // never stall the receivers: when the disk queue is full, drop the newest
     storage           = otelcol.storage.file.queue.handler
   }

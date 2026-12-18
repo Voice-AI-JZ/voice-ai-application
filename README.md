@@ -8,7 +8,7 @@ real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-5-nano → ElevenLa
 - Architecture, flows, decisions: [docs/plan/00-overview.md](docs/plan/00-overview.md)
 - Feature specs + frozen acceptance criteria: [docs/features/](docs/features/)
 - Verification evidence per feature: [docs/verification/](docs/verification/) (live multilingual run: [F13-run.md](docs/verification/F13-run.md))
-- Deployment (Neon · Railway · Vercel): [docs/deployment.md](docs/deployment.md)
+- Deployment (AWS: EKS · Terraform · Argo CD · GitHub Actions): [docs/deployment.md](docs/deployment.md) → [docs/aws/](docs/aws/README.md)
 
 ## What's inside
 | Area | Highlights |
@@ -19,7 +19,7 @@ real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-5-nano → ElevenLa
 | Resilience | Every waiting state has a Redis deadline (offer, join, AI stop, rejoin grace); LiveKit webhooks end or re-route calls when a caller, receptionist or the agent drops out; a reaper closes stale calls; the voice job shuts down cleanly on startup failure, supersession or lost supervision |
 | Knowledge | Upload → S3 → transactional outbox → Celery → heading-aware chunks → pgvector + full-text → hybrid retrieval (RRF) with cited answers |
 | Realtime | WebSockets with one-time tickets, per-process socket registries, Redis presence + pub/sub routing |
-| Observability | OpenTelemetry in every Python process: one trace per document (upload → outbox → Celery → ingestion stages) and per call (API ↔ voice worker, STT/LLM/TTS spans), domain metrics (handoff time-to-human, reply latency, outbox/queue lag, tool errors), logs with trace ids; `grafana/otel-lgtm` locally, Grafana Alloy (volume-backed queue) → Grafana Cloud on Railway; three provisioned dashboards |
+| Observability | OpenTelemetry in every Python process: one trace per document (upload → outbox → Celery → ingestion stages) and per call (API ↔ voice worker, STT/LLM/TTS spans), domain metrics (handoff time-to-human, reply latency, outbox/queue lag, tool errors), logs with trace ids; `grafana/otel-lgtm` locally, Grafana Alloy per environment on EKS (EBS-backed queue) → Grafana Cloud; three provisioned dashboards |
 
 ## Demo accounts (seeded)
 | Role | Email | Password |
@@ -54,7 +54,7 @@ models with that fresh database. To see cross-process routing through a load bal
 Telemetry: when the `observability` container answers on 4318, `devstack` points every process at it and Grafana
 shows the *Voice AI* folder (Calls & handoff · Knowledge ingestion · Service health; `infra/grafana`). Without the
 container, telemetry is off. Design and acceptance criteria: [docs/plan/telemetry.md](docs/plan/telemetry.md);
-production wiring (Alloy on Railway → Grafana Cloud): [docs/deployment.md §1.5](docs/deployment.md).
+production wiring (Alloy on EKS → Grafana Cloud): [docs/aws/observability.md](docs/aws/observability.md).
 
 ## Tests
 ```bash

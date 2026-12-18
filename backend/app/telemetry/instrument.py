@@ -22,7 +22,7 @@ from opentelemetry.trace import get_tracer
 
 logger = logging.getLogger(__name__)
 
-HEALTH_EXCLUDED_URLS = "/api/health"  # polled by Railway; would drown everything else
+HEALTH_EXCLUDED_URLS = "/api/health"  # (prefix: also /api/health/live) probes and the ALB poll it; would drown the rest
 
 
 def _once(instrumentor, **kwargs: Any) -> None:

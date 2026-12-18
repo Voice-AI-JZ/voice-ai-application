@@ -54,7 +54,7 @@ def test_credential_keys_are_redacted(key: str) -> None:
 
 def test_alloy_uses_the_same_secret_expression() -> None:
     """A pattern that differs between the two would redact in one place and leak (or merge metric series) in the other."""
-    config = (REPO / "infra" / "alloy" / "config.alloy").read_text(encoding="utf-8")
+    config = (REPO / "deploy" / "helm" / "voiceai" / "files" / "config.alloy").read_text(encoding="utf-8")
     patterns = [p.replace("\\\\", "\\") for p in re.findall(r'pattern\s*=\s*"((?:[^"\\]|\\.)*)"', config)]
     assert SECRET_KEY.pattern in patterns
 
@@ -74,7 +74,7 @@ def test_alloy_uses_the_same_secret_expression() -> None:
         ("GET /ws?ticket=s3cr3t-ticket HTTP/1.1", "s3cr3t", "ticket=[redacted]"),
         ('HTTP Request: GET http://api:8000/internal/x?call_id=1&q=heizung "HTTP/1.1 200 OK"', "heizung",
          'http://api:8000/internal/x "HTTP/1.1 200 OK"'),
-        ("connect postgresql://neon:pa55w0rd@ep-x.neon.tech/db", "pa55w0rd", "ep-x.neon.tech/db"),
+        ("connect postgresql://app:pa55w0rd@db-1.example.internal/db", "pa55w0rd", "db-1.example.internal/db"),
         ("Incorrect API key provided: sk-proj-abcdefgh12345678", "abcdefgh", "Incorrect API key provided"),
     ],
 )

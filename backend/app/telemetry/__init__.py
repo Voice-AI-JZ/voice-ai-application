@@ -5,9 +5,9 @@
     instrument.instrument_process()     # SQLAlchemy / Redis / httpx / botocore patches
 
 Spans, metrics and logs leave the process over OTLP/HTTP: locally to the `grafana/otel-lgtm` container, on
-Railway to the private Alloy service, which forwards to Grafana Cloud. Exported data never carries phone numbers,
-transcripts, document text, tokens or query strings (see `redaction`). Domain instruments live in `metrics`;
-`context` carries trace context through the outbox, LiveKit dispatch metadata and Redis pub/sub.
+Kubernetes to the environment's private Alloy collector, which forwards to Grafana Cloud. Exported data never carries
+phone numbers, transcripts, document text, tokens or query strings (see `redaction`). Domain instruments live in
+`metrics`; `context` carries trace context through the outbox, LiveKit dispatch metadata and Redis pub/sub.
 """
 
 from __future__ import annotations

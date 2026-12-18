@@ -6,6 +6,7 @@ import pytest
 
 from app.config import (
     DEFAULT_SECRETS_FILE,
+    OPERATOR_ONLY_KEYS,
     Settings,
     parse_secrets_file,
     to_async_database_url,
@@ -69,6 +70,8 @@ def test_real_secrets_file_keys_all_load() -> None:
     keys = parse_secrets_file(DEFAULT_SECRETS_FILE)
     settings = Settings()
     for key in keys:
+        if key in OPERATOR_ONLY_KEYS:  # read by deployment tooling, not by the application
+            continue
         value = getattr(settings, key.lower())
         assert value is not None, key
 
@@ -79,8 +82,8 @@ def test_real_secrets_file_keys_all_load() -> None:
         ("postgresql://u:p@localhost:5432/db", "postgresql+asyncpg://u:p@localhost:5432/db"),
         ("postgres://u:p@h/db", "postgresql+asyncpg://u:p@h/db"),
         (
-            "postgresql://u:p@ep-x.neon.tech/db?sslmode=require&channel_binding=require",
-            "postgresql+asyncpg://u:p@ep-x.neon.tech/db?ssl=require",
+            "postgresql://u:p@db-1.example.internal/db?sslmode=require&channel_binding=require",
+            "postgresql+asyncpg://u:p@db-1.example.internal/db?ssl=require",
         ),
         ("postgresql+psycopg://u:p@h/db?sslmode=disable", "postgresql+asyncpg://u:p@h/db"),
     ],
@@ -94,8 +97,8 @@ def test_async_database_url(url: str, expected: str) -> None:
     [
         ("postgresql://u:p@localhost:5432/db", "postgresql+psycopg://u:p@localhost:5432/db"),
         (
-            "postgresql://u:p@ep-x.neon.tech/db?sslmode=require&channel_binding=require",
-            "postgresql+psycopg://u:p@ep-x.neon.tech/db?sslmode=require&channel_binding=require",
+            "postgresql://u:p@db-1.example.internal/db?sslmode=require&channel_binding=require",
+            "postgresql+psycopg://u:p@db-1.example.internal/db?sslmode=require&channel_binding=require",
         ),
         ("postgresql+asyncpg://u:p@h/db?ssl=require", "postgresql+psycopg://u:p@h/db?sslmode=require"),
     ],

@@ -1,50 +1,72 @@
-# One image, four Railway services (Settings → Deploy → Custom Start Command; see docs/deployment.md):
-#   api         (empty: uses CMD below)   Pre-deploy: python -m app.scripts.release   Healthcheck: /api/health
+# syntax=docker/dockerfile:1.7
+# One backend image for every Python process. Kubernetes runs each as its own Deployment/Job with its own command
+# (deploy/helm/voiceai); the CMD below is only the default (the API) for `docker run`:
+#   api         uvicorn app.main:app ...                                   (this CMD)
 #   voice       python -m app.workers.voice_agent start
 #   ingestion   celery -A app.workers.celery_app worker -Q ingestion --concurrency 2 --loglevel INFO
 #   dispatcher  python -m app.workers.dispatcher
-# Custom start commands run in exec form (no $VAR expansion); only the api needs $PORT, which CMD handles via sh -c.
-FROM python:3.12-slim
+#   migrations  python -m app.scripts.release                              (Argo CD PreSync hook)
+#   smoke       python -m app.scripts.smoke                                (Argo CD PostSync hook)
+#
+# Base images are pinned by digest (update both tag and digest together; Dependabot/Renovate can do this).
+ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.28@sha256:0f36cb9361a3346885ca3677e3767016687b5a170c1a6b88465ec14aefec90aa
 
-# UV_NO_CACHE: Railway only accepts cache mounts with a service-specific id, so none are used; this also keeps uv's
-# download cache out of the image.
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    UV_COMPILE_BYTECODE=1 \
+FROM ${UV_IMAGE} AS uv
+
+# ---------- build: resolve the locked environment ----------
+FROM ${PYTHON_IMAGE} AS build
+ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_NO_CACHE=1 \
     UV_HTTP_TIMEOUT=300 \
+    UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/app/.venv
-
-COPY --from=ghcr.io/astral-sh/uv:0.11.28 /uv /bin/uv
-
-# libgomp1 is needed by onnxruntime (Silero VAD in the voice worker).
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgomp1 \
-    && rm -rf /var/lib/apt/lists/*
-
+COPY --from=uv /uv /bin/uv
 WORKDIR /app
-
-# Dependencies first (cached layer), exactly as locked.
 COPY pyproject.toml uv.lock ./
+# Exactly the versions in uv.lock, without the dev group (pytest, moto, ruff).
 RUN uv sync --frozen --no-dev --no-install-project
 
+# ---------- runtime ----------
+FROM ${PYTHON_IMAGE} AS runtime
+
+# tini: PID 1 that forwards SIGTERM to the one child process (not to its process group), so uvicorn, Celery and the
+#       LiveKit worker run their own graceful shutdown while LiveKit's per-call job processes are left to finish, and
+#       reaps orphaned processes. libgomp1: onnxruntime (Silero VAD in the voice worker).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tini libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Amazon RDS certificate authorities, so Postgres connections can use sslmode=verify-full (PGSSLROOTCERT below).
+# The checksum makes the build fail rather than trust a changed file; update it when AWS publishes a new bundle.
+ADD --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b \
+    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/certs/rds-global-bundle.pem
+RUN chmod 0644 /etc/ssl/certs/rds-global-bundle.pem
+
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
 
-# Code and venv stay root-owned (read-only for the app); a recursive chown would duplicate the whole venv in a layer.
-# Runtime caches (e.g. model downloads) go to the user's home directory.
-RUN useradd --create-home --uid 10001 appuser
-USER appuser
+# Code and venv stay root-owned and read-only for the app user; caches (e.g. model downloads) go to $HOME, which the
+# Kubernetes manifests mount as an emptyDir when the root filesystem is read-only.
+RUN useradd --create-home --uid 10001 --user-group appuser
+USER 10001:10001
 
 ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
     APP_ENV=production \
+    PGSSLROOTCERT=/etc/ssl/certs/rds-global-bundle.pem \
     PORT=8000
 
 EXPOSE 8000
-# "::" listens on IPv6 and IPv4, so the API is reachable over Railway's private network in both dual-stack and
-# older IPv6-only environments.
-# --timeout-keep-alive: longer than any client keeps an idle connection (the voice worker 5 s, proxies about 60 s), so
-# the server never closes one in the instant a request is sent on it. tests/integration/test_keepalive.py checks it.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host :: --port ${PORT} --workers ${WEB_CONCURRENCY:-2} --timeout-keep-alive 75 --proxy-headers --forwarded-allow-ips='*'"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
+# --timeout-keep-alive: longer than any client keeps an idle connection (the voice worker 5 s, the ALB 60-120 s), so the
+# server never closes one in the instant a request is sent on it (tests/integration/test_keepalive.py).
+# --timeout-graceful-shutdown: on SIGTERM, open WebSockets get this long before they are closed (clients reconnect).
+# --proxy-headers trusts X-Forwarded-* only from FORWARDED_ALLOW_IPS (uvicorn's environment variable; the Helm chart
+# sets the VPC CIDR so the ALB's X-Forwarded-For yields the real client address).
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers ${WEB_CONCURRENCY:-1} --timeout-keep-alive 75 --timeout-graceful-shutdown ${GRACEFUL_SHUTDOWN_S:-20} --proxy-headers"]

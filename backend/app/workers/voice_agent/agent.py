@@ -500,6 +500,9 @@ def build_server(settings: Settings | None = None) -> AgentServer:
         api_secret=settings.secret("livekit_api_secret"),
         setup_fnc=prewarm,
         num_idle_processes=settings.voice_idle_processes,
+        # SIGTERM (rolling update, node drain, scale-down) → the worker reports itself full to LiveKit, so no new call
+        # is dispatched to it, and waits up to this long for the calls it is serving before it exits.
+        drain_timeout=settings.voice_drain_timeout_s,
     )
     server.rtc_session(entrypoint, agent_name=settings.agent_name)
     return server
