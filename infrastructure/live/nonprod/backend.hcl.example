@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) after the bootstrap layer created the bucket:
+#   terraform -chdir=live/nonprod/<layer> init -backend-config=../backend.hcl
+# bucket = output state_bucket of live/nonprod/bootstrap
+bucket       = "voiceai-nonprod-tfstate-<account-id>"
+region       = "eu-central-1"
+encrypt      = true
+use_lockfile = true

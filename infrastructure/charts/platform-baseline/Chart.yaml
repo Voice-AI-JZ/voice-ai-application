@@ -1,0 +1,10 @@
+apiVersion: v2
+name: platform-baseline
+description: >-
+  Cluster baseline owned by Terraform (platform layer): encrypted gp3 StorageClass, application namespaces with Pod
+  Security "restricted", quotas, limit ranges, default-deny NetworkPolicies, read-only RBAC for viewers, one
+  ClusterSecretStore per environment (usable only from its namespace) and the platform's own ExternalSecrets
+  (Argo CD repository and notification credentials, cluster-metrics Grafana Cloud credentials).
+type: application
+version: 0.1.0
+kubeVersion: ">=1.33.0-0"

@@ -1,0 +1,120 @@
+# Infrastructure pull requests and pushes: static checks for every root and module (no cloud credentials), then
+# read-only plans of the non-prod AWS-only layers for pull requests from this repository (never from forks).
+# Production is never planned from a pull request; platform layers need the VPC runner and are planned in
+# terraform-deploy.yaml only. Third-party actions are pinned to reviewed commit SHAs.
+name: terraform-checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_VERSION: 1.17.3
+  TFLINT_VERSION: v0.66.0
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+jobs:
+  static:
+    name: fmt, validate, tflint, checkov, shellcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init + validate (every module and root, no backend)
+        run: |
+          set -euo pipefail
+          for dir in modules/*/ live/*/*/; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -lockfile=readonly >/dev/null
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # rate limit for downloading the pinned AWS ruleset
+        run: |
+          tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+          tflint --recursive --config "$GITHUB_WORKSPACE/.tflint.hcl" --format compact
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: checkov (Terraform and the platform-baseline chart)
+        run: |
+          pip install --disable-pip-version-check checkov==3.4.15
+          checkov --directory . --framework terraform --compact --quiet --download-external-modules false
+          checkov --directory charts/platform-baseline --framework helm --compact --quiet
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+      - name: helm lint platform-baseline
+        run: helm lint charts/platform-baseline
+
+  plan-nonprod:
+    name: plan nonprod/${{ matrix.layer }}
+    needs: static
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    environment: nonprod-plan
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        layer: [foundation, data-dev, data-qa, data-staging]
+    concurrency:
+      group: terraform-nonprod-${{ matrix.layer }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.TF_ROLE_ARN }}
+          role-session-name: tf-plan-pr-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - name: terraform plan (read-only role)
+        working-directory: live/nonprod/${{ matrix.layer }}
+        env:
+          LAYER: ${{ matrix.layer }}
+          # JSON object: layer => input variables (non-secret), maintained as a GitHub environment variable.
+          TF_VARS: ${{ vars.TF_VARS }}
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          { echo "bucket = \"$STATE_BUCKET\""; echo "region = \"$AWS_REGION\""; } > ../backend.hcl
+          jq --arg layer "$LAYER" '.[$layer] // error("TF_VARS has no entry for " + $layer)' <<< "$TF_VARS" > terraform.tfvars.json
+          terraform init -backend-config=../backend.hcl -lockfile=readonly
+          terraform plan -lock-timeout=10m -no-color -out=tfplan | tee plan.txt
+          {
+            echo "### nonprod/$LAYER"
+            echo '```'
+            grep -E '^(Plan:|No changes\.)' plan.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

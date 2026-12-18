@@ -1,0 +1,106 @@
+# Argo CD (argo/argo-cd chart) base values. Replica counts and RBAC are added by main.tf.
+# The UI/API is never exposed: ClusterIP only, reached with `kubectl port-forward` from the admin host (SSM).
+
+global:
+  logging:
+    format: json
+
+dex:
+  enabled: false # no SSO configured yet; see docs/aws/argocd.md for adding it
+
+configs:
+  params:
+    # Server-side diff: defaults filled in by admission webhooks (e.g. ExternalSecret fields) do not show as drift.
+    controller.diff.server.side: "true"
+    server.insecure: "false"
+  cm:
+    exec.enabled: "false"
+    statusbadge.enabled: "false"
+    users.anonymous.enabled: "false"
+    # The local admin account is for bootstrap only; disable it once SSO groups are configured.
+    admin.enabled: "true"
+    timeout.reconciliation: 120s
+    # Health of ExternalSecrets: Argo CD waits for the Secret to be synced before the next sync wave
+    # (the PreSync migration Job needs its ExternalSecret first).
+    resource.customizations.health.external-secrets.io_ExternalSecret: |
+      hs = {}
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for i, condition in ipairs(obj.status.conditions) do
+          if condition.type == "Ready" and condition.status == "False" then
+            hs.status = "Degraded"
+            hs.message = condition.message
+            return hs
+          end
+          if condition.type == "Ready" and condition.status == "True" then
+            hs.status = "Healthy"
+            hs.message = condition.message
+            return hs
+          end
+        end
+      end
+      hs.status = "Progressing"
+      hs.message = "Waiting for the secret to be synced"
+      return hs
+
+controller:
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 1Gi}
+
+repoServer:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+
+server:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
+
+# Deployment verification: a GitHub commit status "argocd/<application>" on the GitOps commit, set only when the sync
+# of exactly that revision succeeded (PreSync migrations and the PostSync smoke Job included) and the application is
+# Healthy. The release workflows wait for this status; a "Synced/Healthy" of a previous revision never counts.
+notifications:
+  enabled: true
+  secret:
+    create: false # owned by the ExternalSecret argocd-notifications-secret (platform-baseline chart)
+  notifiers:
+    service.github: |
+      appID: $github-appID
+      installationID: $github-installationID
+      privateKey: $github-privateKey
+  templates:
+    template.app-deployed: |
+      github:
+        repoURLPath: "{{.app.spec.source.repoURL}}"
+        revisionPath: "{{.app.status.operationState.syncResult.revision}}"
+        status:
+          state: success
+          label: "argocd/{{.app.metadata.name}}"
+    template.app-sync-failed: |
+      github:
+        repoURLPath: "{{.app.spec.source.repoURL}}"
+        revisionPath: "{{.app.status.operationState.syncResult.revision}}"
+        status:
+          state: failure
+          label: "argocd/{{.app.metadata.name}}"
+    template.app-health-degraded: |
+      github:
+        repoURLPath: "{{.app.spec.source.repoURL}}"
+        revisionPath: "{{.app.status.sync.revision}}"
+        status:
+          state: failure
+          label: "argocd/{{.app.metadata.name}}"
+  triggers:
+    trigger.on-deployed: |
+      - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+        oncePer: app.status.operationState.syncResult.revision
+        send: [app-deployed]
+    trigger.on-sync-failed: |
+      - when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+        oncePer: app.status.operationState.syncResult.revision
+        send: [app-sync-failed]
+    trigger.on-health-degraded: |
+      - when: app.status.health.status == 'Degraded'
+        oncePer: app.status.sync.revision
+        send: [app-health-degraded]

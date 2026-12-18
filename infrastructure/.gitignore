@@ -1,0 +1,25 @@
+# Terraform working data, state and plans never go to Git (state lives in the account's S3 bucket).
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.plan
+plan.json
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+# Real variable files and backend configs stay local; *.example files are committed.
+*.tfvars
+!*.tfvars.example
+backend.hcl
+!backend.hcl.example
+# Local secret input for scripts/populate-secrets.sh
+secrets.*.env
+
+# Provider locks belong to the root modules (live/*/*); reusable modules do not commit one.
+modules/**/.terraform.lock.hcl

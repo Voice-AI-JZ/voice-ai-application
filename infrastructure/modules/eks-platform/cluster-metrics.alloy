@@ -1,0 +1,114 @@
+// Cluster-level metrics collector (Grafana Alloy, namespace monitoring), installed by the platform layer.
+// Scrapes kube-state-metrics (pod restarts, OOMKilled, deployment/statefulset/job status, HPA, PVC) and the kubelets'
+// cAdvisor endpoints through the API server proxy (container CPU and memory), keeps only the series the dashboards
+// and alerts use, and sends them to Grafana Cloud over OTLP with the same credentials type as the environment
+// collectors (Secret grafana-cloud, synced from voiceai/platform/grafana-cloud).
+
+discovery.kubernetes "ksm" {
+  role = "service"
+  namespaces {
+    names = ["monitoring"]
+  }
+  selectors {
+    role  = "service"
+    label = "app.kubernetes.io/name=kube-state-metrics"
+  }
+}
+
+prometheus.scrape "ksm" {
+  targets         = discovery.kubernetes.ksm.targets
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.keep.receiver]
+}
+
+discovery.kubernetes "nodes" {
+  role = "node"
+}
+
+discovery.relabel "cadvisor" {
+  targets = discovery.kubernetes.nodes.targets
+  rule {
+    target_label = "__address__"
+    replacement  = "kubernetes.default.svc:443"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+    replacement   = "/api/v1/nodes/${1}/proxy/metrics/cadvisor"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_node_name"]
+    target_label  = "node"
+  }
+}
+
+prometheus.scrape "cadvisor" {
+  targets           = discovery.relabel.cadvisor.output
+  scheme            = "https"
+  scrape_interval   = "30s"
+  bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+  tls_config {
+    ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+  }
+  forward_to = [prometheus.relabel.keep.receiver]
+}
+
+// Bounded series: only what docs/aws/observability.md lists as collected.
+prometheus.relabel "keep" {
+  forward_to = [otelcol.receiver.prometheus.cluster.receiver]
+  rule {
+    source_labels = ["__name__"]
+    regex         = "kube_pod_container_status_restarts_total|kube_pod_container_status_last_terminated_reason|kube_pod_status_phase|kube_pod_status_ready|kube_deployment_status_replicas_available|kube_deployment_status_replicas_unavailable|kube_deployment_spec_replicas|kube_deployment_status_observed_generation|kube_deployment_metadata_generation|kube_statefulset_status_replicas_ready|kube_statefulset_replicas|kube_job_status_failed|kube_job_status_succeeded|kube_horizontalpodautoscaler_status_current_replicas|kube_horizontalpodautoscaler_spec_max_replicas|kube_node_status_condition|kube_persistentvolumeclaim_status_phase|kube_pod_container_resource_limits|kube_pod_container_resource_requests|container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_cpu_cfs_throttled_periods_total"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["namespace"]
+    regex         = "dev|qa|staging|production|kube-system|argocd|external-secrets|monitoring"
+    action        = "keep"
+  }
+}
+
+otelcol.receiver.prometheus "cluster" {
+  output {
+    metrics = [otelcol.processor.resource.cluster.input]
+  }
+}
+
+otelcol.processor.resource "cluster" {
+  attribute {
+    key    = "k8s.cluster.name"
+    value  = sys.env("CLUSTER_NAME")
+    action = "upsert"
+  }
+  attribute {
+    key    = "service.namespace"
+    value  = "voiceai-platform"
+    action = "upsert"
+  }
+  output {
+    metrics = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    metrics = [otelcol.exporter.otlphttp.grafana_cloud.input]
+  }
+}
+
+otelcol.auth.basic "grafana_cloud" {
+  username = sys.env("GRAFANA_CLOUD_INSTANCE_ID")
+  password = sys.env("GRAFANA_CLOUD_API_TOKEN")
+}
+
+otelcol.exporter.otlphttp "grafana_cloud" {
+  client {
+    endpoint    = sys.env("GRAFANA_CLOUD_OTLP_ENDPOINT")
+    auth        = otelcol.auth.basic.grafana_cloud.handler
+    compression = "gzip"
+  }
+  retry_on_failure {
+    max_elapsed_time = "30m"
+  }
+}

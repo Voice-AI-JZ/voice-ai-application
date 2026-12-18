@@ -1,0 +1,8 @@
+# Checkov configuration for the infrastructure repository. Findings are fixed or skipped inline with a reason; only
+# repository-wide decisions are listed here.
+framework:
+  - terraform
+skip-check:
+  # Registry modules are pinned to exact versions (version = "x.y.z"); commit-hash git sources would drop the
+  # registry's version semantics without adding a control the version pin does not already give.
+  - CKV_TF_1

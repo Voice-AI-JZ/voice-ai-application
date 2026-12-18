@@ -1,0 +1,34 @@
+#!/bin/bash
+# Tooling for the ${purpose} host. Binaries are checked against the checksums their publishers serve next to them.
+set -euo pipefail
+dnf install -y git jq unzip tar libicu
+%{ if install_postgresql ~}
+dnf install -y postgresql16
+%{ endif ~}
+
+tmp="$(mktemp -d)"
+cd "$tmp"
+
+curl -fsSLO "https://dl.k8s.io/release/v${kubectl_version}/bin/linux/amd64/kubectl"
+curl -fsSLO "https://dl.k8s.io/release/v${kubectl_version}/bin/linux/amd64/kubectl.sha256"
+echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
+install -m 0755 kubectl /usr/local/bin/kubectl
+
+curl -fsSLO "https://get.helm.sh/helm-v${helm_version}-linux-amd64.tar.gz"
+curl -fsSLO "https://get.helm.sh/helm-v${helm_version}-linux-amd64.tar.gz.sha256sum"
+sha256sum --check "helm-v${helm_version}-linux-amd64.tar.gz.sha256sum"
+tar -xzf "helm-v${helm_version}-linux-amd64.tar.gz"
+install -m 0755 linux-amd64/helm /usr/local/bin/helm
+
+curl -fsSLO "https://releases.hashicorp.com/terraform/${terraform_version}/terraform_${terraform_version}_linux_amd64.zip"
+curl -fsSLO "https://releases.hashicorp.com/terraform/${terraform_version}/terraform_${terraform_version}_SHA256SUMS"
+grep "terraform_${terraform_version}_linux_amd64.zip" "terraform_${terraform_version}_SHA256SUMS" | sha256sum --check
+unzip -o "terraform_${terraform_version}_linux_amd64.zip" -d /usr/local/bin
+
+cd /
+rm -rf "$tmp"
+%{ if purpose == "runner" ~}
+# The GitHub Actions runner is registered by an operator with infrastructure/scripts/register-runner.sh (through SSM),
+# because a registration token is short-lived and must not be stored in user data.
+useradd --create-home --shell /bin/bash runner || true
+%{ endif ~}

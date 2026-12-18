@@ -64,3 +64,37 @@ seed refusal, synthetic account, dispatcher heartbeat), `tests/integration/test_
   voice grace ≥ drain + 15 s with `maxSurge 1/maxUnavailable 0`, ingestion grace ≥ 1800 s, API preStop + graceful
   shutdown < grace, HPA owns replicas, exact ALB paths without `/internal`, network-policy peers, Pod Identity egress,
   Alloy queue on the retained encrypted volume, release id in pods and runtime config).
+
+## AC-8 Terraform (`infrastructure/`)
+Versions verified against the registries on 2026-12-18: Terraform 1.17.3; providers aws 6.75.0, helm 3.3.0,
+random 3.9.1 (+ cloudinit/null/time/tls via the EKS module, locked); modules vpc 6.9.0, eks 21.30.2, rds 7.2.2,
+s3-bucket 5.18.0, iam 6.12.0, ecr 3.2.1. EKS 1.37 is in standard support (AWS docs, 2026-12-18). Module interfaces were
+read from the downloaded module sources (e.g. eks `addons.pod_identity_association`, node group `desired_size` in
+`ignore_changes`, iam-role `enable_github_oidc`); the provider schema confirmed the write-only arguments
+`secret_string_wo`, `auth_token_wo`, `password_wo` and the ephemeral `random_password`. The ElastiCache module (1.11.2)
+lacks `auth_token_wo`, so that module uses provider resources.
+- `terraform fmt -check -recursive`: clean.
+- `terraform init -backend=false` + `validate`: **12/12 modules and 10/10 roots "Success! The configuration is valid."**
+  (re-checked with `-lockfile=readonly` after locking).
+- Lock files: built from a local provider mirror (`terraform providers mirror` + `providers lock -fs-mirror`), every
+  root has `h1:` hashes for linux_amd64, darwin_arm64 and windows_amd64 per provider plus the registry `zh:` hashes.
+- TFLint 0.66.0 with the terraform (recommended) and AWS 0.50.0 rulesets, `--recursive`: 11 unused-declaration
+  warnings found and fixed → **0 issues**.
+- Checkov 3.4.15 (`--framework terraform`): first run 467 passed / 44 failed; fixed (explicit KMS key policies) or
+  skipped inline with a reason (module-attached security group, write-only AUTH token invisible to the check, Multi-AZ
+  only in production, Describe* without resource-level IAM, key-policy `*` = the key, rotation by version counters,
+  registry modules pinned by version instead of commit hash) → **494 passed, 0 failed**.
+- ShellCheck 0.12.0 on `infrastructure/scripts/*.sh`: clean. actionlint 1.7.12 on the infrastructure workflows: clean.
+- **Database role model tested on PostgreSQL 16 (pgvector image)**: a database migrated as the superuser (simulating a
+  restore owned by the master), `db-bootstrap.sql` run twice (idempotent): 15 tables handed to `voiceai_migrator`;
+  as migrator `alembic upgrade head` and DDL work; as `voiceai_app` the seed script (inserts + sequences), `/api/health`
+  and a login work, while CREATE TABLE, ALTER TABLE, DROP TABLE, TRUNCATE and CREATE EXTENSION are refused
+  (`InsufficientPrivilege`), and default privileges reach tables the migrator creates later. Not verified here:
+  the same on RDS (rds_superuser instead of superuser; `GRANT voiceai_migrator TO <master>` covers ownership changes).
+- Not run: `terraform plan`/`apply` (no AWS credentials or approval to create billable resources).
+
+## AC-9 Ownership
+No Terraform resource creates Deployments, Services, Ingresses or images of the application (`grep -r
+"kubernetes_deployment\|kubernetes_service\|helm_release.*voiceai" infrastructure` finds only the platform charts).
+Node-group `desired_size` is ignored after creation (eks module `lifecycle.ignore_changes`), the API Deployment omits
+`replicas` while its HPA is enabled, and the Argo CD Applications ignore `/spec/replicas`.

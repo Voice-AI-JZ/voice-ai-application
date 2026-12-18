@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored). No secrets belong here.
+aws_account_id      = "<production account id>"
+github_owner        = "<github owner>"
+budget_alert_emails = ["platform-alerts@example.com"]
+
+# Output ecr_repository_arns of live/nonprod/foundation:
+nonprod_ecr_repository_arns = [
+  "arn:aws:ecr:eu-central-1:<nonprod account id>:repository/voiceai/backend",
+  "arn:aws:ecr:eu-central-1:<nonprod account id>:repository/voiceai/frontend",
+]
+# break_glass_admin_role_arns = ["arn:aws:iam::<production account id>:role/aws-reserved/sso.amazonaws.com/eu-central-1/AWSReservedSSO_AdministratorAccess_<id>"]
