@@ -181,3 +181,43 @@ margin 60), log "registered worker", Ready only after registration. **Not verifi
 drain with an active call — the laptop (8 GB, 357–843 MB free) could not start LiveKit job processes in time ("process is
 unresponsive", "error initializing process"), so no job ran. The drain itself was verified in the container test (AC-3)
 without an active call. Network policies, ExternalSecrets, the ALB and Pod Identity need EKS and were not exercised.
+
+## AC-13 Documentation
+`docs/aws/`: README (architecture diagram, repository structure, first non-prod environment and production promotion
+step by step), adr, ownership, accounts-and-iam, terraform, secrets, github, argocd, ci-cd, operations (network flows,
+migrations/expand-contract, voice and Celery shutdown, connection budget, scaling, load-test procedure), verification,
+observability, runbooks (rollback, 15 failure procedures, DR), cutover, cost, security, future (Argo Rollouts, Kargo,
+KEDA, Karpenter), implementation-summary, final-report; Mermaid diagrams in README, terraform, ci-cd, operations.
+All cross-references between documents, code comments and charts resolve (checked with a grep over `docs/aws/*.md`).
+
+## AC-14 No secrets
+Trivy `fs --scanners secret` over a snapshot of every tracked and new file (517 files): **no secrets found**.
+`deploy/helm/voiceai/tests` asserts that rendered manifests contain no Secret objects and no key-like strings.
+
+## AC-15 Regression (final code, 2026-12-18)
+- Backend: `pytest` → **409 passed**, 7 deselected (live provider markers, as before), 325 s.
+- Frontend: `tsc --noEmit` clean; Vitest **23 passed** (8 files); `npm run build` succeeds (bundle + `runtime-config.js`).
+- Playwright against `devstack --e2e`: **18 passed, 4 skipped** (`E2E_VOICE` scenarios, skipped by design as before).
+- `ruff check app tests` and `ruff format --check app tests`: clean.
+
+## Summary
+| AC | Result |
+|---|---|
+| AC-1 inventory | met |
+| AC-2 AWS-only branch | met (remaining mentions only in migration/cutover docs and history) |
+| AC-3 backend image | met (incl. drain against LiveKit Cloud, read-only root filesystem) |
+| AC-4 frontend image | met |
+| AC-5 application changes | met |
+| AC-6 Helm chart | met (66 chart tests after the kind fixes; kubeconform 184/184; Checkov 0 failed) |
+| AC-7 local cluster | **met for everything except the voice call and drain-with-active-call on kind** (host memory; see AC-7) |
+| AC-8 Terraform | met (`plan`/`apply` not run: no AWS access by design) |
+| AC-9 ownership | met |
+| AC-10 GitOps | met |
+| AC-11 release tooling | met |
+| AC-12 workflows | met statically (actionlint/ShellCheck/pinning); **not executed on GitHub** (repositories not published) |
+| AC-13 documentation | met |
+| AC-14 no secrets | met |
+| AC-15 regression | met |
+
+Cloud readiness is separate from this: nothing was provisioned; docs/aws/final-report.md §15 lists what only a real AWS
+run can verify.
