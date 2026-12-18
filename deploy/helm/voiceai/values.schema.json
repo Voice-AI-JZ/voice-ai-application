@@ -9,7 +9,7 @@
       "type": "object",
       "required": ["repository", "digest"],
       "properties": {
-        "repository": {"type": "string", "minLength": 1, "not": {"pattern": "[:@]"}, "description": "registry/repository without tag or digest"},
+        "repository": {"type": "string", "pattern": "^[^@ ]+$", "not": {"pattern": ":[^/]*$"}, "description": "registry[:port]/repository without tag or digest"},
         "tag": {"type": "string"},
         "digest": {"$ref": "#/definitions/digest"}
       }

@@ -165,22 +165,55 @@ def test_documents_check_cleans_up_even_when_search_misses() -> None:
     assert ("DELETE", "/api/business/documents/d1") in calls
 
 
-def test_call_check_hangs_up_and_requires_a_voice_worker() -> None:
-    calls = []
+class FakeRoom:
+    def __init__(self, url: str, token: str, log: list) -> None:
+        log.append(("join", url, token))
+        self.log = log
+
+    def close(self) -> None:
+        self.log.append(("leave",))
+
+
+def test_call_check_joins_as_the_caller_hangs_up_and_requires_a_voice_worker(monkeypatch) -> None:
+    calls, room_log = [], []
     states = iter(["initiated", "ai_active"])
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request.url.path)
         if request.url.path == "/api/calls/start":
-            return httpx.Response(201, json={"callId": "c1", "customerAccessToken": "t"})
+            return httpx.Response(
+                201,
+                json={"callId": "c1", "customerAccessToken": "t", "serverUrl": "wss://lk", "participantToken": "jwt"},
+            )
         if request.url.path.endswith("/status"):
             assert request.headers["X-Call-Token"] == "t"
             return httpx.Response(200, json={"state": next(states)})
         return httpx.Response(200, json={"status": "ended"})
 
+    monkeypatch.setattr(Smoke, "join_room", staticmethod(lambda url, token: FakeRoom(url, token, room_log)))
     options = Options(BASE, call_line="+493023125100")
-    assert "voice worker" in Smoke(options, client=_client(handler)).check_call()
+    assert "voice worker" in Smoke(options, client=_client(handler)).check_call(poll_s=0)
+    assert room_log == [("join", "wss://lk", "jwt"), ("leave",)]  # joining dispatches the agent
     assert calls[-1] == "/api/calls/c1/hangup"
+
+
+def test_call_check_fails_and_cleans_up_without_a_worker(monkeypatch) -> None:
+    room_log = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/calls/start":
+            return httpx.Response(
+                201,
+                json={"callId": "c1", "customerAccessToken": "t", "serverUrl": "wss://lk", "participantToken": "jwt"},
+            )
+        if request.url.path.endswith("/status"):
+            return httpx.Response(200, json={"state": "ended"})
+        return httpx.Response(200, json={})
+
+    monkeypatch.setattr(Smoke, "join_room", staticmethod(lambda url, token: FakeRoom(url, token, room_log)))
+    with pytest.raises(smoke.CheckFailed, match="no voice worker"):
+        Smoke(Options(BASE, call_line="+493023125100"), client=_client(handler)).check_call(poll_s=0)
+    assert room_log[-1] == ("leave",)
 
 
 def test_run_turns_exceptions_into_failures_and_main_exits_nonzero(monkeypatch, capsys) -> None:
@@ -208,3 +241,24 @@ def test_options_come_from_the_environment(monkeypatch) -> None:
 def test_websocket_url_follows_the_scheme() -> None:
     assert ws_url("https://a.example.com") == "wss://a.example.com"
     assert ws_url("http://voiceai-api:8000") == "ws://voiceai-api:8000"
+
+
+def test_telemetry_waits_through_transient_failures_but_not_when_off() -> None:
+    states = iter(["failing", "starting", "ok"])
+    seen_paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path == "/api/health":
+            return _health(telemetry=next(states))
+        return httpx.Response(200, json=[])
+
+    assert "works" in Smoke(Options(BASE), client=_client(handler)).check_telemetry(poll_s=0)
+    assert "/api/simulation/lines" in seen_paths  # traffic generated while waiting
+
+    off = Smoke(Options(BASE), client=_client(lambda r: _health(telemetry="off")))
+    with pytest.raises(smoke.CheckFailed, match="'off'"):
+        off.check_telemetry(poll_s=0)
+    stuck = Smoke(Options(BASE, timeout_s=0.2), client=_client(lambda r: _health(telemetry="failing")))
+    with pytest.raises(smoke.CheckFailed, match="'failing'"):
+        stuck.check_telemetry(poll_s=0.05)

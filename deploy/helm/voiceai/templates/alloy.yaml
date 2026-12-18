@@ -33,8 +33,12 @@ spec:
       {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
   template:
     metadata:
+      # No release-version label here: a release that does not change the collector must not restart it (its
+      # template changes only with the image, the configuration checksum or its own values).
       labels:
-        {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 8 }}
+        {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 8 }}
+        app.kubernetes.io/part-of: voiceai
+        voiceai.io/environment: {{ .Values.environment | quote }}
       annotations:
         checksum/config: {{ .Files.Get "files/config.alloy" | sha256sum }}
         {{- with .Values.podAnnotations }}
@@ -79,11 +83,13 @@ spec:
           readinessProbe:
             httpGet: {path: /-/ready, port: http-metrics}
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             httpGet: {path: /-/healthy, port: http-metrics}
             initialDelaySeconds: 30
             periodSeconds: 30
-            failureThreshold: 3
+            timeoutSeconds: 5
+            failureThreshold: 4
           resources:
             {{- toYaml $v.resources | nindent 12 }}
           securityContext:

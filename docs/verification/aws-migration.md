@@ -132,3 +132,52 @@ Node-group `desired_size` is ignored after creation (eks module `lifecycle.ignor
 - Trivy on the images: first scan backend 0 CRITICAL / 11 HIGH (Debian packages with published fixes), frontend
   1 CRITICAL (brotli) / 76 HIGH (Alpine packages with fixes newer than the base image) → both images now upgrade OS
   packages at build time (base still pinned by digest) → rescan: **backend 0, frontend 0** fixable HIGH/CRITICAL.
+
+## AC-7 Local Kubernetes cluster (kind 0.33, Kubernetes **1.37.0**, 2026-12-18)
+Setup: single-node kind cluster with a local registry (images pulled **by digest**, as on EKS); stand-ins in namespace
+`deps`: `pgvector/pgvector:pg16` (roles created with the real `db-bootstrap.sql`), Redis 7 (`noeviction`), a moto S3
+server, and an nginx router with the Ingress's path rules (`/api`, `/ws`, `/webhooks` → api, `/` → frontend).
+Application namespace `dev` with Pod Security `restricted` enforced; Secrets created by hand (no ESO on kind);
+`networkPolicy`, `ingress` and the HPA disabled (no VPC CNI/ALB/metrics on kind); Alloy on the `standard` StorageClass.
+
+**Bugs the cluster run found (fixed, with tests):**
+1. `values.schema.json` refused a registry with a port (`localhost:5001/…`); the repository rule now refuses only `@` and
+   a `:tag` in the last path segment (chart tests for both).
+2. **First-sync cycle**: the PreSync migration Job read the `voiceai-config` ConfigMap, which on a first sync does not
+   exist yet (Sync phase) → `CreateContainerConfigError`. The Job now uses only its PreSync Secret and inline values; a
+   chart test asserts the PreSync Job references nothing outside the PreSync phase.
+3. The smoke `telemetry` check failed fast on `failing`, a state that persists after a collector restart until each
+   signal exports again; it now generates traced traffic and waits (only `off` is final).
+4. The smoke `call` check never joined the room, but the agent is dispatched through the caller's token
+   (`RoomAgentDispatch`): it now joins as the caller (LiveKit RTC SDK) before waiting (unit-tested).
+5. Alloy restarted on every release (version label in its pod template) and its probes used the 1 s default timeout,
+   which failed under load → no version label on the collector's template, explicit probe timeouts (chart tests).
+
+**Release r1 (install):** migration Job (PreSync/pre-install hook, migrator role): "Migrations complete", demo seed,
+"Synthetic monitoring account: created"; all workloads Ready; Alloy's PVC bound. Smoke Job: rollout, health, frontend,
+auth, websocket, documents **PASS**; telemetry FAIL (bug 3, Alloy started after the API).
+
+**Release r2 (upgrade to a new backend digest, release id `r2-89abcde`):** PreSync migration (no-op) → rolling update of
+api, frontend, ingestion, dispatcher (new pods next to old ones, `maxUnavailable 0`) → PostSync smoke:
+```
+PASS  rollout       0.46s  6 containers on the expected digests
+PASS  health        0.24s  6 answers from 2 API processes
+PASS  frontend      0.03s  SPA shell and runtime configuration served
+PASS  auth          2.62s  signed in as the synthetic monitoring account
+PASS  websocket     1.50s  connection.ready received
+PASS  telemetry     0.01s  OTLP export to the collector works
+PASS  documents    13.12s  upload → outbox → ingestion → search → delete
+SMOKE_RESULT {"release": "r2-89abcde", "passed": [...7 checks...], "failed": []}
+```
+`helm history`: revision 2 "Upgrade complete". Running pods' `imageID` = `localhost:5001/voiceai/backend@sha256:592217af…`
+(the digest the rollout check compares). API pods: uid 10001, read-only root filesystem, no ServiceAccount token.
+**Availability during the rollout**: a probe pod requested `/api/health/live` through the router every 0.5 s from
+12:49:24 to 12:52:42 (rollout 12:51:00–12:52:04): **252 ok, 0 failures during the rollout**; 2 client timeouts (2 s) at
+12:50:00 and 12:50:23, during the migration hook and before any pod was replaced, while the host was out of memory.
+
+**Voice worker on Kubernetes:** scaled to 1 with the real LiveKit Cloud project (agent `voiceai-kind-test`): PID 1
+`/usr/bin/tini -- python -m app.workers.voice_agent start`, uid 10001, `terminationGracePeriodSeconds` 120 (drain 60 +
+margin 60), log "registered worker", Ready only after registration. **Not verified on kind**: a synthetic call and a
+drain with an active call — the laptop (8 GB, 357–843 MB free) could not start LiveKit job processes in time ("process is
+unresponsive", "error initializing process"), so no job ran. The drain itself was verified in the container test (AC-3)
+without an active call. Network policies, ExternalSecrets, the ALB and Pod Identity need EKS and were not exercised.

@@ -50,13 +50,17 @@ spec:
           image: {{ include "voiceai.image" (dict "root" . "image" "backend") }}
           imagePullPolicy: {{ .Values.images.pullPolicy }}
           args: ["python", "-m", "app.scripts.release"]
+          # Only hook-phase objects (its own Secret from the PreSync ExternalSecret): on the very first sync the
+          # application's ConfigMap does not exist yet when this Job runs.
           envFrom:
-            - configMapRef:
-                name: {{ include "voiceai.name" . }}-config
             - secretRef:
                 name: {{ $name }}
           env:
             {{- include "voiceai.identityEnv" . | nindent 12 }}
+            - name: APP_ENV
+              value: {{ .Values.config.appEnv | quote }}
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: {{ .Values.environment | quote }}
             - name: SEED_DEMO_DATA
               value: {{ and $v.seedDemoData (ne .Values.environment "production") | quote }}
             - name: MIGRATION_LOCK_TIMEOUT

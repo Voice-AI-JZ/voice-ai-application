@@ -268,16 +268,19 @@ class Smoke:
                     return "connection.ready received"
         raise CheckFailed("no connection.ready within 10 s")
 
-    def check_telemetry(self) -> str:
-        deadline = time.monotonic() + min(self.o.timeout_s, 90)
+    def check_telemetry(self, poll_s: float = 3.0) -> str:
+        """`failing` is transient (e.g. a signal's last export happened before the collector was up and nothing was
+        sent since): keep generating traced traffic until every signal exported successfully. Only `off` is final."""
+        deadline = time.monotonic() + min(self.o.timeout_s, 120)
         seen = "?"
         while time.monotonic() < deadline:
             seen = self._health().get("telemetry", "?")
             if seen == "ok":
                 return "OTLP export to the collector works"
-            if seen in ("off", "failing"):
+            if seen == "off":
                 break
-            time.sleep(3)
+            self.http.get(self._url("/api/simulation/lines"))  # a traced, logged request: spans and logs to export
+            time.sleep(poll_s)
         raise CheckFailed(f"telemetry state is {seen!r}")
 
     def check_documents(self) -> str:
@@ -323,7 +326,10 @@ class Smoke:
             time.sleep(2)
         raise CheckFailed(f"document still {status!r} after {self.o.timeout_s:.0f} s")
 
-    def check_call(self) -> str:
+    def check_call(self, poll_s: float = 1.0) -> str:
+        """The voice agent is dispatched through the caller's access token (RoomAgentDispatch): only joining the room
+        as the caller makes LiveKit hand the job to a worker. The check joins without publishing audio, waits until a
+        worker registered for the call (state ai_active), then leaves and hangs up."""
         if not self.o.call_line:
             raise CheckFailed("SMOKE_CALL_LINE is not set")
         start = self.http.post(
@@ -334,19 +340,25 @@ class Smoke:
             raise CheckFailed(f"call start returned {start.status_code}")
         call = start.json()
         headers = {"X-Call-Token": call["customerAccessToken"]}
+        room = self.join_room(call["serverUrl"], call["participantToken"])
         try:
-            deadline = time.monotonic() + 45
+            deadline = time.monotonic() + 60
             state = "?"
             while time.monotonic() < deadline:
                 state = self.http.get(self._url(f"/api/calls/{call['callId']}/status"), headers=headers).json()["state"]
                 if state != "initiated":
                     break
-                time.sleep(1)
+                time.sleep(poll_s)
             if state != "ai_active":
                 raise CheckFailed(f"no voice worker took the call (state {state!r})")
         finally:
+            room.close()
             self.http.post(self._url(f"/api/calls/{call['callId']}/hangup"), headers=headers)
         return "a voice worker answered the synthetic call"
+
+    @staticmethod
+    def join_room(server_url: str, token: str) -> _JoinedRoom:
+        return _JoinedRoom(server_url, token)
 
     def run(self) -> list[Result]:
         results = []
@@ -361,6 +373,31 @@ class Smoke:
                 detail, status = f"{type(exc).__name__}: {exc}", "fail"
             results.append(Result(name, status, detail, round(time.monotonic() - started, 2)))
         return results
+
+
+class _JoinedRoom:
+    """The caller's LiveKit connection, kept open on a background event loop while the check polls the API."""
+
+    def __init__(self, server_url: str, token: str) -> None:
+        import asyncio
+        import threading
+
+        from livekit import rtc
+
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
+        self._thread.start()
+        self._room = rtc.Room(loop=self._loop)
+        asyncio.run_coroutine_threadsafe(self._room.connect(server_url, token), self._loop).result(timeout=30)
+
+    def close(self) -> None:
+        import asyncio
+
+        try:
+            asyncio.run_coroutine_threadsafe(self._room.disconnect(), self._loop).result(timeout=15)
+        finally:
+            self._loop.call_soon_threadsafe(self._loop.stop)
+            self._thread.join(timeout=5)
 
 
 def _origin(base_url: str) -> str:

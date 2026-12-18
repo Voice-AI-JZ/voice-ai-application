@@ -88,8 +88,11 @@ def test_each_workload_gets_only_its_own_secret_keys(rendered) -> None:
     assert "DEEPGRAM_API_KEY" in keys["voiceai-voice"] and "DATABASE_URL" not in keys["voiceai-voice"]
     assert keys["voiceai-dispatcher"] <= {"DATABASE_URL", "REDIS_URL", "CELERY_BROKER_URL"}
     assert set(keys["voiceai-alloy"]) == {"GRAFANA_CLOUD_OTLP_ENDPOINT", "GRAFANA_CLOUD_INSTANCE_ID", "GRAFANA_CLOUD_API_TOKEN"}
-    migrator = secrets["voiceai-migrations"]["spec"]["data"]
-    assert {r["remoteRef"]["key"] for r in migrator if r["secretKey"].startswith("db_")} == {f"voiceai/{env}/database-migrator"}
+    migrator = {r["secretKey"]: r["remoteRef"]["key"] for r in secrets["voiceai-migrations"]["spec"]["data"]}
+    assert migrator["db_username"] == migrator["db_password"] == f"voiceai/{env}/database-migrator"
+    assert migrator["db_host"] == f"voiceai/{env}/endpoints"
+    api = {r["secretKey"]: r["remoteRef"]["key"] for r in secrets["voiceai-api"]["spec"]["data"]}
+    assert api["db_password"] == f"voiceai/{env}/database-app" and api["redis_auth_token"] == f"voiceai/{env}/redis"
     for s in secrets.values():
         assert s["spec"]["secretStoreRef"] == {"kind": "ClusterSecretStore", "name": f"voiceai-{env}"}
         assert all(r["remoteRef"]["key"].startswith(f"voiceai/{env}/") for r in s["spec"]["data"])
@@ -109,6 +112,29 @@ def test_migration_hook_runs_first_with_its_prerequisites(rendered) -> None:
         assert pre["argocd.argoproj.io/hook"] == "PreSync" and int(pre["argocd.argoproj.io/sync-wave"]) < 0
     smoke = by_kind(docs, "Job")["voiceai-smoke"]
     assert smoke["metadata"]["annotations"]["argocd.argoproj.io/hook"] == "PostSync"
+
+
+def test_presync_job_depends_only_on_presync_objects(rendered) -> None:
+    """First sync: nothing of the Sync phase exists while the PreSync Job runs (found in the kind test)."""
+    _, docs = rendered
+    hooks = {(d["kind"], d["metadata"]["name"]) for d in docs
+             if d["metadata"].get("annotations", {}).get("argocd.argoproj.io/hook") == "PreSync"}
+    spec = by_kind(docs, "Job")["voiceai-migrations"]["spec"]["template"]["spec"]
+    container = spec["containers"][0]
+    for ref in container.get("envFrom", []):
+        assert "configMapRef" not in ref, ref
+        assert ("ExternalSecret", ref["secretRef"]["name"]) in hooks, ref
+    for env in container.get("env", []):
+        source = env.get("valueFrom", {})
+        assert "configMapKeyRef" not in source and "secretKeyRef" not in source, env
+    assert ("ServiceAccount", spec["serviceAccountName"]) in hooks
+    assert all("configMap" not in v and "secret" not in v for v in spec.get("volumes", []))
+
+
+def test_registry_with_a_port_is_accepted() -> None:
+    docs = render("dev", "--set", "images.backend.repository=localhost:5001/voiceai/backend")
+    api = by_kind(docs, "Deployment")["voiceai-api"]
+    assert api["spec"]["template"]["spec"]["containers"][0]["image"].startswith("localhost:5001/voiceai/backend@sha256:")
 
 
 def test_production_never_seeds_demo_data() -> None:
@@ -210,6 +236,8 @@ def test_release_identity_reaches_pods_and_runtime_config(rendered) -> None:
     ("override", "message"),
     [
         (("--set", "images.backend.digest=latest"), "does not match pattern"),
+        (("--set", "images.backend.repository=registry.example.com/voiceai/backend:latest"), "/images/backend/repository"),
+        (("--set", "images.backend.repository=registry.example.com/voiceai/backend@sha256:abc"), "/images/backend/repository"),
         (("--set", "release.id="), "release/id"),
         (("--set", "environment=prod"), "environment"),
         (("--set", "ingress.certificateArn="), "certificateArn is required"),
@@ -219,3 +247,20 @@ def test_invalid_values_are_refused(override: tuple[str, ...], message: str) -> 
     with pytest.raises(subprocess.CalledProcessError) as failure:
         render("dev", *override)
     assert message in failure.value.stderr
+
+
+def test_a_release_does_not_restart_the_collector() -> None:
+    """Only the image, its configuration or its values restart Alloy; a new application release does not."""
+    def alloy_template(release: str) -> dict:
+        docs = render("dev", "--set", f"release.id={release}")
+        return by_kind(docs, "StatefulSet")["voiceai-alloy"]["spec"]["template"]
+
+    assert alloy_template("r1-0123456") == alloy_template("r2-89abcde")
+
+
+def test_probes_have_explicit_timeouts(rendered) -> None:
+    _, docs = rendered
+    for name, spec in pod_specs(docs):
+        for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
+            if probe in spec["containers"][0] and "httpGet" in spec["containers"][0][probe]:
+                assert spec["containers"][0][probe].get("timeoutSeconds", 1) >= 3, (name, probe)

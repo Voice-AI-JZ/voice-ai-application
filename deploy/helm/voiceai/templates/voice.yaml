@@ -73,10 +73,12 @@ spec:
           startupProbe:
             httpGet: {path: /worker, port: health}
             periodSeconds: 5
+            timeoutSeconds: 5
             failureThreshold: 36
           readinessProbe:
             httpGet: {path: /, port: health}
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 3
           # Not "/": a LiveKit Cloud outage must not restart workers (and kill calls that are still connected).
           livenessProbe:
