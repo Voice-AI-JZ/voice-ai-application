@@ -1,0 +1,119 @@
+{{- $c := "frontend" -}}
+{{- $v := .Values.frontend -}}
+{{- $name := include "voiceai.fullname" (dict "root" . "component" $c) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" $c) | nindent 4 }}
+spec:
+  replicas: {{ $v.replicas }}
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 300
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ $v.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ $v.rollingUpdate.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 8 }}
+      annotations:
+        checksum/runtime-config: {{ include (print $.Template.BasePath "/configmaps.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $v.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" . "uid" 101) | nindent 8 }}
+      {{- include "voiceai.topologySpread" (dict "root" . "component" $c) | nindent 6 }}
+      {{- include "voiceai.scheduling" $v | nindent 6 }}
+      containers:
+        - name: {{ $c }}
+          image: {{ include "voiceai.image" (dict "root" . "image" "frontend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ $v.preStopSleepSeconds }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/runtime-config.js
+              subPath: runtime-config.js
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: runtime-config
+          configMap:
+            name: {{ include "voiceai.name" . }}-frontend-runtime
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: nginx-cache
+          emptyDir: {sizeLimit: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    # Sticky sessions: during a rollout one browser gets index.html and its hashed assets from the same pod version.
+    alb.ingress.kubernetes.io/target-group-attributes: >-
+      deregistration_delay.timeout_seconds={{ .Values.ingress.deregistrationDelaySeconds }},stickiness.enabled=true,stickiness.type=lb_cookie,stickiness.lb_cookie.duration_seconds=3600
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+{{- if $v.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+spec:
+  maxUnavailable: {{ $v.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+{{- end }}

@@ -1,0 +1,33 @@
+# CI rendering values for qa (mirrors gitops/nonprod/environments/qa/values.yaml; placeholders, no secrets).
+environment: qa
+publicHost: qa.voiceai.example.com
+config:
+  livekitUrl: wss://voiceai-qa.livekit.cloud
+  agentName: egroup-receptionist-qa
+  s3Bucket: voiceai-qa-documents-000000000000
+externalSecrets:
+  clusterSecretStore: voiceai-qa
+api:
+  forwardedAllowIps: 10.10.0.0/16
+  hpa: {minReplicas: 1, maxReplicas: 3}
+  pdb: {enabled: false}
+frontend:
+  replicas: 1
+  pdb: {enabled: false}
+voice:
+  drainTimeoutSeconds: 600
+  pdb: {enabled: false}
+ingestion:
+  pdb: {enabled: false}
+migrations:
+  seedDemoData: true
+smoke:
+  checks: rollout,health,frontend,auth,websocket,telemetry,documents
+  callLine: ""
+ingress:
+  certificateArn: arn:aws:acm:eu-central-1:000000000000:certificate/00000000-0000-0000-0000-000000000012
+networkPolicy:
+  albSourceCidrs: [10.10.0.0/22, 10.10.4.0/22, 10.10.8.0/22]
+  probeSourceCidrs: [10.10.32.0/19, 10.10.64.0/19, 10.10.96.0/19]
+  dataCidrs: [10.10.16.0/22, 10.10.20.0/22, 10.10.24.0/22]
+  kubeApiCidrs: [10.10.32.0/19, 10.10.64.0/19, 10.10.96.0/19]

@@ -1,0 +1,122 @@
+{{- /*
+Background workers: Celery ingestion and the outbox dispatcher. Neither needs a Service (nothing connects to them).
+
+ingestion: SIGTERM = Celery warm shutdown (running tasks finish; late acks mean a killed task is redelivered after the
+broker visibility timeout, and the task is idempotent). No liveness probe: the worker reconnects to the broker on its
+own, and a broker-dependent probe would restart workers (interrupting tasks) during a Redis outage.
+
+dispatcher: SIGTERM ends the loop after the current iteration (rows are locked FOR UPDATE SKIP LOCKED in one
+transaction, so a stop never loses or double-dispatches a row). Liveness = its heartbeat file is fresh.
+*/ -}}
+{{- $root := . -}}
+{{- range $c := list "ingestion" "dispatcher" }}
+{{- $v := index $root.Values $c }}
+{{- $name := include "voiceai.fullname" (dict "root" $root "component" $c) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" $root "component" $c) | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" $c) | nindent 4 }}
+spec:
+  replicas: {{ $v.replicas }}
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" $root "component" $c) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" $root "component" $c) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/configmaps.yaml") $root | sha256sum }}
+        {{- if eq $c "ingestion" }}
+        # A running ingestion task should not be cut short only to empty a node.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+        {{- end }}
+        {{- with $root.Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $v.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" $root "uid" 10001) | nindent 8 }}
+      {{- include "voiceai.topologySpread" (dict "root" $root "component" $c) | nindent 6 }}
+      {{- include "voiceai.scheduling" $v | nindent 6 }}
+      containers:
+        - name: {{ $c }}
+          image: {{ include "voiceai.image" (dict "root" $root "image" "backend") }}
+          imagePullPolicy: {{ $root.Values.images.pullPolicy }}
+          {{- if eq $c "ingestion" }}
+          args:
+            - celery
+            - --app=app.workers.celery_app
+            - worker
+            - --queues=ingestion
+            - --concurrency={{ $v.concurrency }}
+            - --loglevel=INFO
+            - --hostname=ingestion@%h
+          {{- else }}
+          args: ["python", "-m", "app.workers.dispatcher"]
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "voiceai.name" $root }}-config
+            - secretRef:
+                name: {{ $name }}
+          env:
+            {{- include "voiceai.identityEnv" $root | nindent 12 }}
+            - name: DB_POOL_SIZE
+              value: {{ $v.db.poolSize | quote }}
+            - name: DB_MAX_OVERFLOW
+              value: {{ $v.db.maxOverflow | quote }}
+            {{- if eq $c "dispatcher" }}
+            - name: DISPATCHER_HEARTBEAT_FILE
+              value: /tmp/dispatcher-alive
+            {{- end }}
+            {{- include "voiceai.extraEnv" $v.extraEnv | nindent 12 }}
+          {{- if eq $c "dispatcher" }}
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "find /tmp/dispatcher-alive -mmin -2 | grep -q ."]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- end }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml $root.Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "voiceai.scratchMounts" $root | nindent 12 }}
+      volumes:
+        {{- include "voiceai.scratchVolumes" $root | nindent 8 }}
+{{- if and (eq $c "ingestion") $v.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" $root "component" $c) | nindent 4 }}
+spec:
+  maxUnavailable: {{ $v.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" $root "component" $c) | nindent 6 }}
+{{- end }}
+{{- end }}

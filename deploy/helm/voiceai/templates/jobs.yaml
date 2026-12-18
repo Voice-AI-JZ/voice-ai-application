@@ -1,0 +1,147 @@
+{{- /*
+Release hooks (Argo CD; the helm.sh/hook annotations make the same order work with plain `helm install` in local
+clusters).
+
+PreSync  wave -10: migrations ServiceAccount + ExternalSecret (serviceaccounts.yaml, externalsecrets.yaml) — they must
+                   exist on the very first sync, before anything of the release does.
+PreSync  wave   0: migration Job — alembic upgrade head with the migrator role, using this release's backend image.
+                   Failure (or the deadline) fails the sync: no new pod starts on a schema it was not built for.
+Sync              : workloads roll out.
+PostSync          : smoke Job — functional checks of exactly this release; failure marks the sync failed, so the
+                   GitOps commit never gets a "verified" status.
+*/ -}}
+{{- $root := . -}}
+{{- if .Values.migrations.enabled }}
+{{- $v := .Values.migrations -}}
+{{- $name := include "voiceai.fullname" (dict "root" . "component" "migrations") -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  # A fixed name plus BeforeHookCreation: the previous run is deleted only when the next starts (its logs stay until
+  # then), and two runs for one namespace never exist at once. The advisory lock in alembic/env.py also serialises
+  # migrations against the same database across namespaces or clusters.
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" "migrations") | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" "migrations") | nindent 4 }}
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: {{ $v.backoffLimit }}
+  activeDeadlineSeconds: {{ $v.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" . "component" "migrations") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" . "uid" 10001) | nindent 8 }}
+      containers:
+        - name: migrations
+          image: {{ include "voiceai.image" (dict "root" . "image" "backend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args: ["python", "-m", "app.scripts.release"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "voiceai.name" . }}-config
+            - secretRef:
+                name: {{ $name }}
+          env:
+            {{- include "voiceai.identityEnv" . | nindent 12 }}
+            - name: SEED_DEMO_DATA
+              value: {{ and $v.seedDemoData (ne .Values.environment "production") | quote }}
+            - name: MIGRATION_LOCK_TIMEOUT
+              value: {{ $v.lockTimeout | quote }}
+            - name: DB_POOL_SIZE
+              value: "1"
+            - name: DB_MAX_OVERFLOW
+              value: "0"
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "voiceai.scratchMounts" . | nindent 12 }}
+      volumes:
+        {{- include "voiceai.scratchVolumes" . | nindent 8 }}
+{{- end }}
+{{- if .Values.smoke.enabled }}
+{{- $v := .Values.smoke -}}
+{{- $name := include "voiceai.fullname" (dict "root" . "component" "smoke") -}}
+{{- $images := dict "api" .Values.images.backend.digest "voice" .Values.images.backend.digest "ingestion" .Values.images.backend.digest "dispatcher" .Values.images.backend.digest "frontend" .Values.images.frontend.digest -}}
+{{- if .Values.alloy.enabled }}{{ $_ := set $images "alloy" .Values.images.alloy.digest }}{{ end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" "smoke") | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" "smoke") | nindent 4 }}
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ $v.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" . "component" "smoke") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" . "uid" 10001) | nindent 8 }}
+      containers:
+        - name: smoke
+          image: {{ include "voiceai.image" (dict "root" . "image" "backend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args: ["python", "-m", "app.scripts.smoke"]
+          envFrom:
+            - secretRef:
+                name: {{ $name }}
+                optional: {{ not .Values.externalSecrets.enabled }}
+          env:
+            - name: SMOKE_BASE_URL
+              value: {{ $v.baseUrlOverride | default (include "voiceai.publicUrl" .) | quote }}
+            - name: SMOKE_EXPECT_RELEASE
+              value: {{ .Values.release.id | quote }}
+            - name: SMOKE_CHECKS
+              value: {{ $v.checks | quote }}
+            - name: SMOKE_HEALTH_ROUNDS
+              value: {{ $v.healthRounds | quote }}
+            - name: SMOKE_TIMEOUT_S
+              value: {{ $v.timeoutSeconds | quote }}
+            - name: SMOKE_INSTANCE
+              value: {{ .Release.Name | quote }}
+            - name: SMOKE_EXPECT_IMAGES
+              value: {{ $images | toJson | quote }}
+            {{- with $v.callLine }}
+            - name: SMOKE_CALL_LINE
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SMOKE_INSECURE_TLS
+              value: {{ $v.insecureTls | quote }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "voiceai.scratchMounts" . | nindent 12 }}
+      volumes:
+        {{- include "voiceai.scratchVolumes" . | nindent 8 }}
+{{- end }}

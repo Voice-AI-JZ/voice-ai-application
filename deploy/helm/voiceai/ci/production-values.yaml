@@ -1,0 +1,31 @@
+# CI rendering values for production (mirrors gitops/production/environments/production/values.yaml).
+environment: production
+publicHost: voiceai.example.com
+config:
+  livekitUrl: wss://voiceai-production.livekit.cloud
+  agentName: egroup-receptionist-prod
+  s3Bucket: voiceai-production-documents-000000000000
+externalSecrets:
+  clusterSecretStore: voiceai-production
+  separateBroker: true
+api:
+  forwardedAllowIps: 10.20.0.0/16
+  hpa: {minReplicas: 3, maxReplicas: 10}
+frontend:
+  replicas: 3
+voice:
+  replicas: 2
+  drainTimeoutSeconds: 1800
+ingestion:
+  replicas: 2
+migrations:
+  seedDemoData: false
+smoke:
+  checks: rollout,health,frontend,auth,websocket,telemetry
+ingress:
+  certificateArn: arn:aws:acm:eu-central-1:000000000000:certificate/00000000-0000-0000-0000-000000000020
+networkPolicy:
+  albSourceCidrs: [10.20.0.0/22, 10.20.4.0/22, 10.20.8.0/22]
+  probeSourceCidrs: [10.20.32.0/19, 10.20.64.0/19, 10.20.96.0/19]
+  dataCidrs: [10.20.16.0/22, 10.20.20.0/22, 10.20.24.0/22]
+  kubeApiCidrs: [10.20.32.0/19, 10.20.64.0/19, 10.20.96.0/19]

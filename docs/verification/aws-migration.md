@@ -48,3 +48,19 @@ Backend (new tests): `tests/unit/test_smoke.py` (14), `tests/unit/test_aws_readi
 seed refusal, synthetic account, dispatcher heartbeat), `tests/integration/test_migration_lock.py` (a second
 `alembic upgrade` waits on the advisory lock; a migration blocked by a table lock fails with "lock timeout" within
 `MIGRATION_LOCK_TIMEOUT` instead of queueing), `tests/api/test_health.py` (release field; liveness independent of Redis).
+
+## AC-6 Helm chart (`deploy/helm/voiceai`)
+- `helm lint` with `ci/release.yaml` + `ci/<env>-values.yaml`: 1 chart linted, 0 failed — dev, qa, staging, production.
+- `helm template` renders 45 (non-prod) / 49 (production: PDBs, separate broker) resources per environment.
+- kubeconform v0.7.0 `-strict -kubernetes-version 1.33.0` with the datree CRD catalog (ExternalSecret
+  `external-secrets.io/v1`): **184 resources, Valid 184, Invalid 0, Errors 0, Skipped 0**.
+- Checkov 3.4.15 (`--framework kubernetes`) per environment: **Passed 732, Failed 0, Skipped 13**; every skip is an
+  annotation with its reason (secrets as env vars by design; no probes on the Celery worker; the smoke Job's read-only
+  token; image-defined UIDs for nginx 101 and Alloy 473).
+- `values.schema.json` refuses: a digest of `latest` ("does not match pattern '^sha256:[a-f0-9]{64}$'"), an empty
+  release id, an unknown environment; the template refuses an Ingress without a certificate ARN.
+- `deploy/helm/voiceai/tests/test_chart.py`: **54 passed** (one process per pod, digests, hardened security contexts,
+  per-workload secret keys and `voiceai/<env>/` scoping, PreSync prerequisites at a lower wave, production never seeds,
+  voice grace ≥ drain + 15 s with `maxSurge 1/maxUnavailable 0`, ingestion grace ≥ 1800 s, API preStop + graceful
+  shutdown < grace, HPA owns replicas, exact ALB paths without `/internal`, network-policy peers, Pod Identity egress,
+  Alloy queue on the retained encrypted volume, release id in pods and runtime config).

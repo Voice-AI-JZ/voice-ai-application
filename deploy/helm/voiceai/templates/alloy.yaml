@@ -1,0 +1,131 @@
+{{- if .Values.alloy.enabled }}
+{{- $c := "alloy" -}}
+{{- $v := .Values.alloy -}}
+{{- $name := include "voiceai.fullname" (dict "root" . "component" $c) -}}
+{{- /*
+The environment's OpenTelemetry collector. One replica with an encrypted EBS volume holding the file-backed export
+queue (config.alloy: otelcol.storage.file at /var/lib/alloy/queue). EBS volumes are zonal: the pod can only be
+rescheduled into the volume's Availability Zone. While it restarts, the Python services keep at most their in-memory
+batches and retry; see docs/aws/observability.md for the limits of a single collector and the HA design.
+*/ -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" $c) | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  revisionHistoryLimit: 5
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  # Keep the queue volume if the StatefulSet is deleted or scaled down (Argo CD pruning included).
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/config.alloy" | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      # Long enough for the exporter to flush what it holds in memory; the on-disk queue survives anyway.
+      terminationGracePeriodSeconds: {{ $v.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" . "uid" 473 "fsGroup" 473) | nindent 8 }}
+        fsGroupChangePolicy: OnRootMismatch
+      {{- include "voiceai.scheduling" $v | nindent 6 }}
+      containers:
+        - name: {{ $c }}
+          image: {{ include "voiceai.image" (dict "root" . "image" "alloy") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args:
+            - run
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --storage.path=/var/lib/alloy/data
+            # otelcol.storage.file (the persistent sending queue) is a public-preview component.
+            - --stability.level=public-preview
+            - /etc/alloy/config.alloy
+          ports:
+            - {name: otlp-grpc, containerPort: 4317, protocol: TCP}
+            - {name: otlp-http, containerPort: 4318, protocol: TCP}
+            - {name: http-metrics, containerPort: 12345, protocol: TCP}
+          envFrom:
+            - secretRef:
+                name: {{ $name }}
+          env:
+            - name: ALLOY_QUEUE_DIR
+              value: /var/lib/alloy/queue
+            - name: ALLOY_MEMORY_LIMIT_MIB
+              value: {{ $v.memoryLimitMiB | quote }}
+            - name: ALLOY_QUEUE_SIZE
+              value: {{ $v.queueSize | quote }}
+            - name: RETRY_MAX_ELAPSED
+              value: {{ $v.retryMaxElapsed | quote }}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http-metrics}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /-/healthy, port: http-metrics}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+              readOnly: true
+            - name: queue
+              mountPath: /var/lib/alloy
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "voiceai.name" . }}-alloy
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+  volumeClaimTemplates:
+    - metadata:
+        name: queue
+        labels:
+          {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 10 }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: {{ $v.storage.storageClassName }}
+        resources:
+          requests:
+            storage: {{ $v.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 4 }}
+  ports:
+    - {name: otlp-grpc, port: 4317, targetPort: otlp-grpc, protocol: TCP}
+    - {name: otlp-http, port: 4318, targetPort: otlp-http, protocol: TCP}
+{{- end }}

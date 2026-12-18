@@ -1,0 +1,16 @@
+apiVersion: v2
+name: voiceai
+description: >-
+  Voice AI receptionist: FastAPI API, LiveKit voice worker, Celery ingestion worker, outbox dispatcher, React frontend
+  and a per-environment Grafana Alloy collector, with an Argo CD PreSync migration Job and a PostSync smoke-test Job.
+type: application
+# The chart version is stamped by the release workflow (0.1.0-<release id>); the GitOps repositories hold an immutable
+# snapshot of the chart for every release, so this field is informational there.
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.33.0-0"
+maintainers:
+  - name: voiceai-platform
+annotations:
+  # Workloads the chart renders, one Kubernetes workload each (none share a pod).
+  voiceai/components: api, frontend, voice, ingestion, dispatcher, alloy, migrations (hook), smoke (hook)

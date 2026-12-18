@@ -1,0 +1,174 @@
+{{- define "voiceai.np.peerComponents" -}}
+- podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/instance, operator: In, values: [{{ .root.Release.Name | quote }}]}
+      - {key: app.kubernetes.io/component, operator: In, values: [{{ join ", " .components }}]}
+{{- end -}}
+{{- define "voiceai.np.cidrs" -}}
+{{- range . }}
+- ipBlock: {cidr: {{ . | quote }}}
+{{- end }}
+{{- end -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $root := . -}}
+{{- $np := .Values.networkPolicy -}}
+{{- $name := include "voiceai.name" . -}}
+{{- /*
+The namespace's default-deny (ingress and egress) and DNS allowance belong to the platform baseline (Terraform). These
+policies open exactly the paths each workload needs. Cross-namespace isolation comes from the ingress side: nothing
+admits traffic from another environment's pods, except the probe ports from the node subnets (see values.yaml).
+External destinations (LiveKit Cloud, OpenAI, Deepgram, ElevenLabs, Grafana Cloud, S3) are allowed by port only;
+NetworkPolicy cannot express host names.
+*/ -}}
+{{- /* ---------- ingress ---------- */}}
+{{- $ingress := dict
+  "api" (dict "port" 8000 "alb" true "peers" (list "voice" "smoke"))
+  "frontend" (dict "port" 8080 "alb" true "peers" (list "smoke"))
+  "voice" (dict "port" 8081 "alb" false "peers" (list))
+}}
+{{- range $c, $cfg := $ingress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}-{{ $c }}-ingress
+  labels:
+    {{- include "voiceai.labels" (dict "root" $root "component" $c) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" $root "component" $c) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    {{- if and $cfg.alb $np.albSourceCidrs }}
+    - from:
+        {{- include "voiceai.np.cidrs" $np.albSourceCidrs | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ $cfg.port }}}
+    {{- end }}
+    {{- if $cfg.peers }}
+    - from:
+        {{- include "voiceai.np.peerComponents" (dict "root" $root "components" $cfg.peers) | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ $cfg.port }}}
+    {{- end }}
+    {{- if $np.probeSourceCidrs }}
+    - from:
+        {{- include "voiceai.np.cidrs" $np.probeSourceCidrs | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ $cfg.port }}}
+    {{- end }}
+{{- end }}
+{{- if .Values.alloy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}-alloy-ingress
+  labels:
+    {{- include "voiceai.labels" (dict "root" $root "component" "alloy") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" $root "component" "alloy") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- include "voiceai.np.peerComponents" (dict "root" $root "components" (list "api" "voice" "ingestion" "dispatcher")) | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 4317}
+        - {protocol: TCP, port: 4318}
+    {{- if $np.probeSourceCidrs }}
+    - from:
+        {{- include "voiceai.np.cidrs" $np.probeSourceCidrs | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 12345}
+    {{- end }}
+{{- end }}
+{{- /* ---------- egress ---------- */}}
+{{- $egress := dict
+  "api" (dict "alloy" true "postgres" true "redis" true "podIdentity" true "internet" (list 443) "peers" (list))
+  "voice" (dict "alloy" true "postgres" false "redis" true "podIdentity" false "internet" (list 443 7881) "udp" true "peers" (list "api"))
+  "ingestion" (dict "alloy" true "postgres" true "redis" true "podIdentity" true "internet" (list 443) "peers" (list))
+  "dispatcher" (dict "alloy" true "postgres" true "redis" true "podIdentity" true "internet" (list 443) "peers" (list))
+  "migrations" (dict "alloy" false "postgres" true "redis" false "podIdentity" false "internet" (list) "peers" (list))
+  "smoke" (dict "alloy" false "postgres" false "redis" false "podIdentity" false "internet" (list 443) "peers" (list "api" "frontend") "kubeApi" true)
+  "alloy" (dict "alloy" false "postgres" false "redis" false "podIdentity" false "internet" (list 443) "peers" (list))
+  "frontend" (dict "alloy" false "postgres" false "redis" false "podIdentity" false "internet" (list) "peers" (list))
+}}
+{{- range $c, $cfg := $egress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}-{{ $c }}-egress
+  labels:
+    {{- include "voiceai.labels" (dict "root" $root "component" $c) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" $root "component" $c) | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    {{- if $cfg.alloy }}
+    - to:
+        {{- include "voiceai.np.peerComponents" (dict "root" $root "components" (list "alloy")) | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 4318}
+        - {protocol: TCP, port: 4317}
+    {{- end }}
+    {{- range $peer := $cfg.peers }}
+    - to:
+        {{- include "voiceai.np.peerComponents" (dict "root" $root "components" (list $peer)) | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: {{ ternary 8080 8000 (eq $peer "frontend") }}}
+    {{- end }}
+    {{- if and (or $cfg.postgres $cfg.redis) $np.dataCidrs }}
+    - to:
+        {{- include "voiceai.np.cidrs" $np.dataCidrs | nindent 8 }}
+      ports:
+        {{- if $cfg.postgres }}
+        - {protocol: TCP, port: 5432}
+        {{- end }}
+        {{- if $cfg.redis }}
+        - {protocol: TCP, port: 6379}
+        {{- end }}
+    {{- end }}
+    {{- if $cfg.podIdentity }}
+    # EKS Pod Identity Agent on the node (temporary AWS credentials for the pod's IAM role).
+    - to:
+        - ipBlock: {cidr: 169.254.170.23/32}
+      ports:
+        - {protocol: TCP, port: 80}
+    {{- end }}
+    {{- if and $cfg.kubeApi $np.kubeApiCidrs }}
+    - to:
+        {{- include "voiceai.np.cidrs" $np.kubeApiCidrs | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 443}
+    {{- end }}
+    {{- if $cfg.internet }}
+    - to:
+        - ipBlock: {cidr: 0.0.0.0/0}
+      ports:
+        {{- range $cfg.internet }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+        {{- if $cfg.udp }}
+        # WebRTC media to LiveKit Cloud (ICE/UDP; TURN when UDP is blocked).
+        - {protocol: UDP}
+        {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
