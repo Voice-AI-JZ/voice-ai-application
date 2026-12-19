@@ -71,8 +71,27 @@ All sizes are variables; see docs/aws/cost.md.
 - `terraform-deploy` (manual, `main` only): *plan* in `<account>-plan` → encrypted plan artifact with metadata
   (commit, Terraform version, lock file hash, plan checksum, time) → *apply* in `<account>-apply` (reviewers) verifies all
   of them (max. 2 h old) and runs `terraform apply tfplan`; Terraform itself refuses a plan whose state changed
-  ("Saved plan is stale"). The `platform` layer runs on the VPC runner.
+  ("Saved plan is stale"). The `platform` layer runs on the VPC runner of its account (label `voiceai-vpc-<account>`).
+- `terraform-deploy` with operation `destroy`: the same reviewed path with `terraform plan -destroy`; refused unless the
+  confirmation input repeats `destroy <account>/<layer>` and `TF_VARS` sets `"allow_destroy": true` for the layer
+  (data layers also `"create_dns_record": false`).
 - Applies never run on application commits.
+
+## Teardown
+Deletion protection, retained data and recovery windows are on by default; `allow_destroy` (every foundation,
+platform and data root) switches them off for a deliberate teardown. It must be **applied** before the destroy,
+because a destroy plan uses the attributes already in the state:
+
+| Layer | `allow_destroy = true` changes |
+|---|---|
+| foundation | ECR repositories deletable with images; production EKS deletion protection off |
+| platform | platform secrets deleted without recovery window; platform KMS key deletion window 7 days |
+| data-* (together with `create_dns_record = false`: the record's ALB lookup fails once the ALB is gone) | documents bucket emptied (all versions) on destroy; secrets deleted without recovery window (a re-provisioning can reuse the names); KMS deletion window 7 days; production RDS deletion protection off and **no final snapshot** |
+
+Before the layers: `scripts/teardown-workloads.sh` on each admin host deletes what the cluster created outside
+Terraform (ALBs through the Ingresses, the Alloy EBS volumes) and the Argo CD project; the production ALB's deletion
+protection is switched off first through the GitOps value `ingress.deletionProtection: false`. Order: data layers,
+platform, foundation; bootstrap stays. Step by step: docs/aws/setup-guide.md section 11.
 
 ## Local validation
 ```bash

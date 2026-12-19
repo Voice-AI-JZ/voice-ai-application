@@ -14,7 +14,7 @@
 # is gone (the controller deleted the ALB), deletes the remaining PVCs and waits for their volumes. When no
 # Application is left, it deletes the AppProject. Databases, Redis, buckets and secrets are NOT touched (data layers).
 #
-# Production ALBs have deletion protection: first merge `ingress: {deletionProtection: false}` into
+# Production ALBs have deletion protection: first set `deletionProtection: false` under `ingress:` in
 # environments/production/values.yaml of the production GitOps repository and let Argo CD sync it. The script refuses
 # to start while an Ingress still asks for deletion protection.
 set -euo pipefail
@@ -48,7 +48,7 @@ volumes_of() { kubectl get pv -o jsonpath="{range .items[?(@.spec.claimRef.names
 for env in "$@"; do
   attributes="$(kubectl -n "$env" get ingress -o jsonpath='{range .items[*]}{.metadata.annotations.alb\.ingress\.kubernetes\.io/load-balancer-attributes}{"\n"}{end}' 2> /dev/null || true)"
   if grep -q 'deletion_protection.enabled=true' <<< "$attributes"; then
-    echo "${env}: the ALB is deletion-protected. Merge 'ingress: {deletionProtection: false}' into environments/${env}/values.yaml," >&2
+    echo "${env}: the ALB is deletion-protected. Set deletionProtection: false under ingress: in environments/${env}/values.yaml (GitOps PR)," >&2
     echo "wait until Argo CD synced it, then run this again." >&2
     exit 1
   fi

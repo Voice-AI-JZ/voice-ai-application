@@ -23,6 +23,11 @@ Calculator with the sizes below, and the per-account budget (Terraform `budget` 
 | Data transfer | provider APIs (LiveKit/OpenAI/Deepgram/ElevenLabs), Grafana Cloud export, cross-AZ traffic | | GB |
 External services (LiveKit, Deepgram, ElevenLabs, OpenAI, Grafana Cloud) are billed by their providers, unchanged.
 
+## Short-lived environments
+Everything above except S3/ECR storage is billed per hour while it exists. For a time-boxed run (a demo, a load test),
+provision, use and tear down in one go: docs/aws/setup-guide.md sections 11 (teardown, leftover checks) and 12
+(provisioning again). What remains between runs (state buckets, their KMS keys, hosted zones) costs little.
+
 ## Separate databases and Redis per environment
 Dev, QA and staging each have their own RDS instance and ElastiCache node: roughly three times the data-store cost of
 one shared instance, in exchange for real isolation (credentials, connection limits, failure blast radius, schema

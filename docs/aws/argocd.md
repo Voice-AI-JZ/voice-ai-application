@@ -32,7 +32,8 @@ It replaces the `OWNER` placeholder, shows a server-side diff, asks for confirma
 synced from Git: changing what Argo CD may deploy requires cluster-admin, not repository write access.
 
 ## GitOps repository setup
-1. Publish (`scripts/publish-repos.sh`), protect `main` (docs/aws/github.md), add CODEOWNERS teams.
+1. Publish (`scripts/publish-repos.sh <dir> <owner> [@<code owner>]`), protect `main` (docs/aws/github.md); CODEOWNERS
+   names organisation teams unless a code owner is given.
 2. Fill `environments/<env>/values.yaml` from `terraform output helm_values` of `data-<env>`; the first release creates
    `chart/` and `release.values.yaml`. Until then the Application reports that the path does not exist — expected.
 3. Install the GitHub Apps (Argo CD read + statuses; release bot) and populate the platform secrets.

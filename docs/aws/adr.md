@@ -28,7 +28,8 @@ a documented apply order.
 access). An SSM-managed admin host (no SSH, no inbound rules) for operators and a separate runner host for the
 `platform` layer and verification jobs. **Alternatives.** Public endpoint with CIDR allow-list (GitHub-hosted runner IPs
 are not stable); AWS CodeBuild in the VPC (another CI system). **Consequences.** The runner is a trust anchor:
-registered per repository, label `voiceai-vpc`, never used by pull-request workflows (docs/aws/github.md).
+one per account, registered to the infrastructure repository with the single label `voiceai-vpc-<account>`, never
+used by pull-request workflows (docs/aws/github.md).
 
 ## ADR-04 Workload identity with EKS Pod Identity
 **Decision.** Pod Identity for api/ingestion/dispatcher (documents prefix only), ESO, LBC, Cluster Autoscaler, EBS CSI;

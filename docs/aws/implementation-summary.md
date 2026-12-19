@@ -38,7 +38,8 @@ nginx-unprivileged, SPA routing, cache and security headers, `/healthz`).
 | `infrastructure/` | `modules/` (12), `live/` (10 roots), `charts/platform-baseline/`, `scripts/` (bootstrap, account guard, secrets, db-bootstrap, runner), `.github/workflows/` (checks, deploy), `.tflint.hcl`, `.checkov.yaml`, `README.md` |
 | `gitops/nonprod/`, `gitops/production/` | bootstrap (AppProjects, locked default project, Applications, apply script), environment values, `scripts/` (releasectl, verification, validate, tests), workflows (validate, promote / promote-production, deployment-status), CODEOWNERS, README |
 | `scripts/publish-repos.sh` | create the three repositories locally |
-| `docs/aws/` | operator documentation (this directory) |
+| `infrastructure/scripts/teardown-workloads.sh` | remove the workloads, ALBs and volumes of a cluster before its layers are destroyed |
+| `docs/aws/` | operator documentation (this directory; `setup-guide.md` is the end-to-end setup, run and teardown) |
 | `docs/plan/aws-migration.md`, `docs/verification/aws-migration.md` | plan + frozen acceptance criteria; evidence |
 | `.trivyignore` | accepted Trivy findings (empty) |
 

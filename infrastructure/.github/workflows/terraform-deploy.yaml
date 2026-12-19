@@ -5,8 +5,9 @@
 #
 # operation=destroy (teardown, docs/aws/setup-guide.md) plans `terraform plan -destroy` and applies it through the same
 # reviewed path. It is refused unless the confirmation input repeats "destroy <account>/<layer>" and TF_VARS sets
-# "allow_destroy": true for the layer. That value must have been APPLIED before (protections off, buckets emptied on
-# destroy, no secret recovery window): a destroy plan works with the attributes already in the state.
+# "allow_destroy": true for the layer (data layers: also "create_dns_record": false). Those values must have been
+# APPLIED before (protections off, buckets emptied on destroy, no secret recovery window, DNS record gone): a destroy
+# plan works with the attributes already in the state.
 #
 # The platform layer runs on the self-hosted runner of its account (label voiceai-vpc-<account>, runner-setup.sh).
 #
@@ -123,6 +124,10 @@ jobs:
           if [[ "$OPERATION" == destroy ]]; then
             jq -e '.allow_destroy == true' terraform.tfvars.json > /dev/null \
               || { echo "::error::TF_VARS.$LAYER must set allow_destroy to true, and that must be applied before the destroy"; exit 1; }
+            # The DNS record's ALB lookup fails once the workloads are gone: the record goes in the preparing apply.
+            if [[ "$LAYER" == data-* ]] && jq -e '.create_dns_record == true' terraform.tfvars.json > /dev/null; then
+              echo "::error::set create_dns_record to false in TF_VARS.$LAYER and apply that before the destroy"; exit 1
+            fi
             mode=(-destroy)
           fi
           terraform init -backend-config=../backend.hcl -lockfile=readonly

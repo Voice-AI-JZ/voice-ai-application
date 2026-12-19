@@ -221,3 +221,25 @@ Trivy `fs --scanners secret` over a snapshot of every tracked and new file (517 
 
 Cloud readiness is separate from this: nothing was provisioned; docs/aws/final-report.md §15 lists what only a real AWS
 run can verify.
+
+## Addendum 2026-12-19: preparing a real run and a teardown
+Changes (commit "Prepare a real AWS run and a clean teardown" and the setup guide): release branch variable
+`RELEASE_BRANCH` instead of `RELEASE_ENABLED`; one runner label per account (`runner-setup.sh` registered with
+`--no-default-labels` while the workflow asked for `self-hosted`: platform jobs would never have been picked up);
+`application_repository` required; `allow_destroy` teardown switch in every foundation/platform/data root;
+`terraform-deploy` operation `destroy`; `scripts/teardown-workloads.sh`; chart value `ingress.deletionProtection`;
+`publish-repos.sh` optional code owner (CODEOWNERS teams do not exist on personal accounts); docs/aws/setup-guide.md.
+
+| Check | Result |
+|---|---|
+| `terraform fmt -check -recursive` | clean |
+| `terraform validate`, 12 modules + 10 roots (providers from the local mirror: the registry was unreachable) | all valid |
+| `tflint --recursive` | 0 issues |
+| `checkov --framework terraform` | 494 passed, 0 failed |
+| `pytest deploy/helm/voiceai/tests` | 67 passed (new: deletion protection can be switched off/on per value) |
+| `deploy/scripts/validate-chart.sh` | valid for dev, qa, staging, production; Checkov 732 passed, 0 failed |
+| `actionlint` (release.yaml, terraform-deploy.yaml) | clean |
+| `shellcheck` (infrastructure/scripts, scripts) | clean |
+| `publish-repos.sh /tmp/x example-user @example-user` | CODEOWNERS entries become `@example-user`, Application repoURLs filled |
+
+Not executed: the destroy path itself (it needs real resources), the workflows on GitHub.

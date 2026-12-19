@@ -46,6 +46,7 @@ worker), `ingestion` (Celery), `dispatcher` (outbox), `alloy` (OTLP collector), 
 ## Guides
 | Topic | Document |
 |---|---|
+| **Complete setup from empty accounts, end-to-end run, teardown, re-provisioning (exact URLs and settings)** | [setup-guide.md](setup-guide.md) |
 | Decisions and trade-offs | [adr.md](adr.md) |
 | Who owns which resource | [ownership.md](ownership.md) |
 | Accounts, IAM roles, OIDC | [accounts-and-iam.md](accounts-and-iam.md) |
@@ -76,12 +77,16 @@ scripts/publish-repos.sh           creates the three repositories locally (no pu
 ```
 
 ## First non-production environment (dev), step by step
+Overview only: [setup-guide.md](setup-guide.md) is the complete version (accounts, quotas, DNS, GitHub Apps and
+rulesets, exact variables, the first-release smoke/DNS order, production, teardown).
+
 Prerequisites: two AWS accounts, administrator access to the non-prod one (`aws sso login`), Terraform ≥ 1.11, Helm,
-kubectl, the AWS CLI, `jq`, a GitHub organisation (or user) where you can create private repositories and GitHub Apps,
+kubectl, the AWS CLI, `jq`, a GitHub organisation (or user) where you can create repositories and GitHub Apps,
 a DNS zone for `dev.<your domain>` (Route 53 recommended), a LiveKit Cloud project and provider keys for dev, a Grafana
 Cloud stack.
-1. **Repositories**: `scripts/publish-repos.sh ../repos <github owner>`; create the three private repositories on
-   GitHub, push them, apply the branch protection from [github.md](github.md).
+1. **Repositories**: `scripts/publish-repos.sh ../repos <github owner> [@<code owner>]`; create the three
+   repositories on GitHub (visibility: [setup-guide.md](setup-guide.md) 0.3), push them, apply the branch protection
+   from [github.md](github.md).
 2. **Bootstrap**: in `voiceai-infrastructure`, fill `live/nonprod/bootstrap/terraform.tfvars`
    (from `.example`), then `scripts/bootstrap-account.sh nonprod <account id>`. Note the role ARNs and the bucket.
 3. **GitHub environments** of the infrastructure repository: `nonprod-plan`, `nonprod-apply` with `AWS_ACCOUNT_ID`,
@@ -89,8 +94,8 @@ Cloud stack.
 4. **Foundation**: Actions → *terraform-deploy* (nonprod, foundation) → review the plan → approve apply (~20 min).
    Outputs: cluster name, ECR URLs, CI role ARNs, admin/runner instance ids.
 5. **Runner**: `aws ssm start-session --target <ci_runner_instance_id>`; copy `scripts/runner-setup.sh` and run
-   `sudo bash runner-setup.sh <owner>/voiceai-infrastructure <runner version> <sha256>` (token from the repository
-   settings).
+   `sudo bash runner-setup.sh nonprod <owner>/voiceai-infrastructure <runner version> <sha256>` (token from the
+   repository settings; label `voiceai-vpc-nonprod`).
 6. **Platform**: *terraform-deploy* (nonprod, platform) — installs the controllers, Argo CD and the namespaces.
 7. **GitHub Apps**: create *voiceai-argocd-nonprod* (contents read, commit statuses write) and *voiceai-gitops-bot*
    (contents write, pull requests write, commit statuses read); install them on `voiceai-gitops-nonprod`. Store the
@@ -101,12 +106,15 @@ Cloud stack.
 9. **Database roles**: on the admin host: `scripts/db-bootstrap.sh <acct> dev 80`.
 10. **Provider secrets**: `scripts/populate-secrets.sh <acct> dev livekit|providers|grafana-cloud <file>` ([secrets.md](secrets.md)).
 11. **GitOps values**: `terraform output helm_values` of data-dev → `environments/dev/values.yaml` in
-    `voiceai-gitops-nonprod` (bucket, certificate ARN, CIDRs, host); set `config.livekitUrl`; PR → merge.
+    `voiceai-gitops-nonprod` (bucket, certificate ARN, CIDRs, host); set `config.livekitUrl`; `smoke.enabled: false`
+    until step 14 (the smoke test calls the public URL); PR → merge.
 12. **Argo CD**: on the admin host `bootstrap/apply.sh https://github.com/<owner>/voiceai-gitops-nonprod.git`.
 13. **Application repository**: environments `image-build` and `dev` and the variables from [github.md](github.md);
-    set `RELEASE_ENABLED=true`; push to `main` (or run *release* by hand). The workflow builds, pushes, publishes the
-    release to dev and waits for `argocd/voiceai-dev`.
-14. **DNS**: once the ALB exists, set `create_dns_record = true` for data-dev and apply again.
+    set the repository variable `RELEASE_BRANCH` (here `feature/aws-cloud-native-migration`: `main` still deploys
+    Railway/Vercel); push a code change to that branch. The workflow builds, pushes, publishes the release to dev and
+    waits for `argocd/voiceai-dev`.
+14. **DNS**: once the ALB exists, set `create_dns_record = true` for data-dev and apply again; then remove
+    `smoke.enabled: false` (PR) so the next sync runs the smoke test.
 15. **LiveKit webhook**: `https://dev.<domain>/webhooks/livekit` with the dev project's API key.
 Repeat 8–12 for qa and staging (namespaces already exist), then promote with the *promote* workflow.
 
@@ -119,3 +127,8 @@ Repeat 8–12 for qa and staging (namespaces already exist), then promote with t
    `production` environment (if your plan supports reviewers) → the job copies the images by digest and opens a PR.
 4. A release manager reviews and merges the PR; *deployment-status* waits for `argocd/voiceai-production`.
 5. Before the first production use: the cutover plan in [cutover.md](cutover.md).
+
+## Remove everything again
+[setup-guide.md](setup-guide.md) section 11: unprotect the production ALB through GitOps, `teardown-workloads.sh` on
+each admin host, then per layer `allow_destroy` → apply → *terraform-deploy* with operation `destroy`: data layers,
+platforms, foundations. The bootstrap of each account stays for the next provisioning.
