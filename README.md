@@ -21,10 +21,10 @@ Voice-AI/
 
 | Repository | Owns | Changed by |
 |---|---|---|
-| [voice-ai-app](https://github.com/jiteshzope/voice-ai-app) | application code, the Helm chart, `ci.yaml` and `release.yaml`, the documentation | pull requests with required CI checks |
-| [voice-ai-infrastructure](https://github.com/jiteshzope/voice-ai-infrastructure) | VPCs, EKS, ECR, RDS, ElastiCache, S3, Secrets Manager, IAM and OIDC roles, Argo CD installation | `terraform-deploy`: a reviewed plan, then an approved apply |
-| [voice-ai-gitops-nonprod](https://github.com/jiteshzope/voice-ai-gitops-nonprod) | release records and per-environment values for dev, qa, staging | the release workflow (dev), promotion pull requests (qa, staging) |
-| [voice-ai-gitops-prod](https://github.com/jiteshzope/voice-ai-gitops-prod) | release records and values for production | an approved production promotion, merged as a reviewed pull request |
+| [voice-ai-app](https://github.com/Voice-AI-JZ/voice-ai-app) | application code, the Helm chart, `ci.yaml` and `release.yaml`, the documentation | pull requests with required CI checks |
+| [voice-ai-infrastructure](https://github.com/Voice-AI-JZ/voice-ai-infrastructure) | VPCs, EKS, ECR, RDS, ElastiCache, S3, Secrets Manager, IAM and OIDC roles, Argo CD installation | `terraform-deploy`: a reviewed plan, then an approved apply |
+| [voice-ai-gitops-nonprod](https://github.com/Voice-AI-JZ/voice-ai-gitops-nonprod) | release records and per-environment values for dev, qa, staging | the release workflow (dev), promotion pull requests (qa, staging) |
+| [voice-ai-gitops-prod](https://github.com/Voice-AI-JZ/voice-ai-gitops-prod) | release records and values for production | an approved production promotion, merged as a reviewed pull request |
 
 Production has its own GitOps repository so that no non-production credential (the build workflow, the GitOps bot,
 the non-prod Argo CD) can change what runs in production.

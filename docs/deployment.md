@@ -11,8 +11,8 @@ delivered by Argo CD from GitOps repositories.
 | Architecture decisions | [docs/aws/adr.md](aws/adr.md) |
 | Application Helm chart | [deploy/helm/voiceai](../deploy/helm/voiceai) |
 | CI and release workflows | [.github/workflows](../.github/workflows) |
-| Infrastructure (Terraform) | [voice-ai-infrastructure](https://github.com/jiteshzope/voice-ai-infrastructure) |
-| Desired state per environment | [voice-ai-gitops-nonprod](https://github.com/jiteshzope/voice-ai-gitops-nonprod) (dev, qa, staging), [voice-ai-gitops-prod](https://github.com/jiteshzope/voice-ai-gitops-prod) (production) |
+| Infrastructure (Terraform) | [voice-ai-infrastructure](https://github.com/Voice-AI-JZ/voice-ai-infrastructure) |
+| Desired state per environment | [voice-ai-gitops-nonprod](https://github.com/Voice-AI-JZ/voice-ai-gitops-nonprod) (dev, qa, staging), [voice-ai-gitops-prod](https://github.com/Voice-AI-JZ/voice-ai-gitops-prod) (production) |
 
 The images: `backend/Dockerfile` (one image for the API, the voice worker, the Celery ingestion worker, the outbox
 dispatcher, the migration Job and the smoke-test Job) and `frontend/Dockerfile` (the SPA on unprivileged nginx; the

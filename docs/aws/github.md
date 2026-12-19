@@ -14,9 +14,11 @@ Visibility: private repositories are the production default when the plan suppor
 section). For a single maintainer on GitHub Free, public repositories are what makes environment reviewers and
 rulesets available; the trade-offs and the self-hosted-runner mitigations are in [setup-guide.md](setup-guide.md) 0.3.
 
-`CODEOWNERS` in the GitOps repositories names the repository owner (a single maintainer). In an organisation, name
-teams instead, for example `@<org>/voiceai-platform` for everything and `@<org>/voiceai-release-managers` for
-`/environments/` of `voice-ai-gitops-prod`.
+All four repositories belong to one organisation: the workflows address the other repositories through the owner of
+the repository they run in, and the GitHub Apps are installed on that organisation. `CODEOWNERS` in the GitOps
+repositories names its teams: `voiceai-platform` for everything, `voiceai-release-managers` for `/environments/` of
+`voice-ai-gitops-prod`. Both teams must be visible and have write access to the repository, otherwise GitHub ignores
+them.
 
 ## GitHub Apps (cross-repository automation; GITHUB_TOKEN cannot write to another repository)
 | App | Installed on | Permissions | Used by |

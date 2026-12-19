@@ -14,7 +14,7 @@ Placeholders used throughout (write your values down in a private note, not in a
 
 | Placeholder | Meaning | Example |
 |---|---|---|
-| `<owner>` | your GitHub user (or organisation) | `jdoe` |
+| `<owner>` | the GitHub organisation that owns all four repositories, with its exact capitalisation (AWS compares it case-sensitively, 5.1) | `Voice-AI-JZ` |
 | `<nonprod-id>` / `<prod-id>` | 12-digit AWS account ids | `111111111111` |
 | `<region>` | AWS region | `eu-central-1` (every default in the code assumes it) |
 | `<prod-zone>` | public DNS zone in the production account | `example.com` or `voiceai.example.com` |
@@ -194,7 +194,7 @@ Inventory and rotation: [secrets.md](secrets.md).
 
 ## 4. GitHub
 
-### 4.1 The four repositories
+### 4.1 The organisation and the four repositories
 | Repository | Contents |
 |---|---|
 | `voice-ai-app` | backend, frontend, Dockerfiles, Helm chart, `ci.yaml` and `release.yaml`, this documentation |
@@ -202,24 +202,48 @@ Inventory and rotation: [secrets.md](secrets.md).
 | `voice-ai-gitops-nonprod` | release records and values of dev, qa and staging; `validate`, `promote`, `deployment-status` |
 | `voice-ai-gitops-prod` | the same for production; `validate`, `promote-production`, `deployment-status` |
 
-Locally they sit side by side in one `Voice-AI` folder, each its own Git repository with its own history.
+All four belong to one GitHub organisation (`<owner>`): the workflows address the other repositories through the
+owner of the repository they run in, and the GitHub Apps (4.4) are installed on that organisation. Locally they sit
+side by side in one `Voice-AI` folder, each its own Git repository with its own history.
 
-**[browser]** If the application repository has another name on GitHub, rename it to `voice-ai-app`:
-`https://github.com/<owner>/<current name>/settings` → *General* → *Repository name* → **Rename**. GitHub redirects
-the old URLs; the READMEs of the other repositories link to the new one. Then point your clone at it:
-`git -C voice-ai-app remote set-url origin https://github.com/<owner>/voice-ai-app.git`. (If you keep another name, use
-it wherever this guide says `voice-ai-app`, including `application_repository` in 5.2.)
+**[browser]** organisation settings (once):
+1. `https://github.com/organizations/<owner>/settings/security` → **Require two-factor authentication** for everyone
+   in the organisation.
+2. `https://github.com/organizations/<owner>/settings/actions` → *Approval for running fork pull request workflows from
+   contributors*: **Require approval for all external contributors**; *Workflow permissions*: **Read repository
+   contents and packages permissions**, *Allow GitHub Actions to create and approve pull requests* unticked. New
+   repositories inherit this (4.3 checks it per repository).
+3. Teams for `CODEOWNERS`: `https://github.com/orgs/<owner>/new-team` twice — `voiceai-platform` and
+   `voiceai-release-managers`, visibility **Visible** (GitHub ignores secret teams in `CODEOWNERS`); add yourself to
+   both. They get repository access in 4.2.
 
-### 4.2 Create the other three on GitHub and push them
-**[browser]** <https://github.com/new> three times — names `voice-ai-infrastructure`, `voice-ai-gitops-nonprod`,
-`voice-ai-gitops-prod`, owner `<owner>`, **Public** (0.3), no README/licence/.gitignore. Then, in the `Voice-AI` folder
-(Git Bash or the VS Code terminal):
+**[browser]** the application repository, if it exists under another account (for example your personal one):
+- **transfer** it: `https://github.com/<user>/<name>/settings` → *Danger Zone* → **Transfer ownership** → `<owner>`;
+  then *General* → *Repository name* → `voice-ai-app`. GitHub redirects the old URLs. Integrations installed on the
+  old account (deployment platforms, for example) lose access until they are granted access to the organisation; or
+- leave it there and create an empty `voice-ai-app` in the organisation together with the other three (4.2).
+
+Either way, point your clone at the organisation:
+`git -C voice-ai-app remote set-url origin https://github.com/<owner>/voice-ai-app.git`. (If you choose another name,
+use it wherever this guide says `voice-ai-app`, including `application_repository` in 5.2.)
+
+### 4.2 Create the repositories in the organisation and push them
+**[browser]** `https://github.com/organizations/<owner>/repositories/new` for each repository that does not exist yet —
+`voice-ai-infrastructure`, `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod` (and `voice-ai-app` if you did not
+transfer it) — **Public** (0.3), no README/licence/.gitignore. Then each repository → *Settings* → *Collaborators and
+teams* → *Add teams*: `voiceai-platform` with **Write** on all four, `voiceai-release-managers` with **Write** on
+`voice-ai-gitops-prod` (`CODEOWNERS` ignores teams without write access). Then, in the `Voice-AI` folder (Git Bash or
+the VS Code terminal):
 ```bash
 for r in voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; do
   git -C "$r" remote get-url origin >/dev/null 2>&1 || git -C "$r" remote add origin "https://github.com/<owner>/$r.git"
   git -C "$r" push -u origin main
 done
+git -C voice-ai-app push -u origin main    # only if voice-ai-app is a new, empty repository
 ```
+The first pushes run each repository's checks on GitHub (CI, `terraform-checks` static checks, `validate`); none of
+them needs AWS. The release workflow runs CI only until `RELEASE_ENABLED` is set (7.6).
+
 **[laptop]** a working copy in WSL for the commands of this guide, with the same layout:
 ```bash
 mkdir -p ~/Voice-AI && cd ~/Voice-AI
@@ -235,9 +259,10 @@ done
   and approve pull requests* **unticked** (the bots below open pull requests, not `GITHUB_TOKEN`).
 
 ### 4.4 GitHub Apps (cross-repository automation)
-**[browser]** <https://github.com/settings/apps/new>, four times. For each: a name (globally unique, ≤ 34 characters),
-*Homepage URL* `https://github.com/<owner>`, *Webhook* → untick **Active**, *Where can this GitHub App be installed?*
-→ **Only on this account**, and these *Repository permissions* (everything else: no access):
+**[browser]** `https://github.com/organizations/<owner>/settings/apps/new` (Apps owned by the organisation), four
+times. For each: a name (globally unique, ≤ 34 characters), *Homepage URL* `https://github.com/<owner>`, *Webhook* →
+untick **Active**, *Where can this GitHub App be installed?* → **Only on this account** (= the organisation), and these
+*Repository permissions* (everything else: no access):
 
 | App name | Contents | Pull requests | Commit statuses | Install on |
 |---|---|---|---|---|
@@ -247,10 +272,11 @@ done
 | `<prefix>-voiceai-argocd-prod` | Read-only | – | Read and write | `voice-ai-gitops-prod` |
 
 After *Create GitHub App*: note the **App ID** (top of the App's page), *Private keys* → **Generate a private key**
-(a `.pem` downloads — move it to `~/secure/`), then *Install App* → your account → **Only select repositories** → the
-repositories in the table. The **installation id** is the number at the end of the URL
-`https://github.com/settings/installations/<installation id>` (open it via <https://github.com/settings/installations>
-→ *Configure*). Roles of each App: [github.md](github.md).
+(a `.pem` downloads — move it to `~/secure/`), then *Install App* → the organisation → **Only select repositories** →
+the repositories in the table. The **installation id** is the number at the end of the URL
+`https://github.com/organizations/<owner>/settings/installations/<installation id>` (open it via
+`https://github.com/organizations/<owner>/settings/installations` → *Configure*). Roles of each App:
+[github.md](github.md).
 
 **[laptop]** the platform secret files (used in 6.5 and 9.4):
 ```bash
@@ -295,7 +321,8 @@ Details: [terraform.md](terraform.md).
 cd ~/Voice-AI/voice-ai-infrastructure
 cp live/nonprod/bootstrap/terraform.tfvars.example live/nonprod/bootstrap/terraform.tfvars
 cp live/production/bootstrap/terraform.tfvars.example live/production/bootstrap/terraform.tfvars
-# edit both: aws_account_id, github_owner = "<owner>" (infrastructure_repository stays voice-ai-infrastructure)
+# edit both: aws_account_id, github_owner = "<owner>" -- exactly as GitHub shows it, same capitals: the role trust
+# policies compare the token subject repo:<owner>/<repo>:... case-sensitively (infrastructure_repository stays as is)
 
 aws sso login --profile voiceai-nonprod-admin
 AWS_PROFILE=voiceai-nonprod-admin scripts/bootstrap-account.sh nonprod <nonprod-id>
@@ -716,7 +743,7 @@ Bootstrap, zones, repositories, Apps and secrets files still exist. Make sure `a
 ## 13. Troubleshooting the first run
 | Symptom | Likely cause |
 |---|---|
-| `release` → *images*: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `application_repository`/`github_owner` in non-prod `TF_VARS.foundation` differ from the real names, or the job did not run in the `image-build` environment from `main` |
+| `release` → *images*: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `application_repository`/`github_owner` in non-prod `TF_VARS.foundation` differ from the real names (capitalisation included), or the job did not run in the `image-build` environment from `main` |
 | `terraform-deploy` platform job stays *Queued* | runner offline/stopped (6.4) or registered for the other account |
 | Plan fails: `TF_VARS has no entry for …` / destroy refused | the layer's key is missing in the **plan** environment's `TF_VARS`, or `allow_destroy` was not set/applied |
 | ACM certificate stays *Pending validation* | wrong `route53_zone_id`, or the zone is not delegated (section 2) |
