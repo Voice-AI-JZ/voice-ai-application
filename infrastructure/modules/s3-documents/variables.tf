@@ -25,3 +25,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "force_destroy" {
+  description = "Delete every object and object version when the bucket is destroyed (teardown only)."
+  type        = bool
+  default     = false
+}

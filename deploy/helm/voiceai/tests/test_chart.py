@@ -188,6 +188,14 @@ def test_ingress_routes_real_paths_and_keeps_internal_private(rendered) -> None:
     assert "deletion_protection.enabled=" + ("true" if env == "production" else "false") in ann["alb.ingress.kubernetes.io/load-balancer-attributes"]
 
 
+def test_alb_deletion_protection_can_be_switched_off_for_a_teardown() -> None:
+    def attributes(docs: list[dict]) -> str:
+        return by_kind(docs, "Ingress")["voiceai"]["metadata"]["annotations"]["alb.ingress.kubernetes.io/load-balancer-attributes"]
+
+    assert "deletion_protection.enabled=false" in attributes(render("production", "--set", "ingress.deletionProtection=false"))
+    assert "deletion_protection.enabled=true" in attributes(render("dev", "--set", "ingress.deletionProtection=true"))
+
+
 def test_network_policies_admit_only_the_intended_peers(rendered) -> None:
     _, docs = rendered
     policies = by_kind(docs, "NetworkPolicy")

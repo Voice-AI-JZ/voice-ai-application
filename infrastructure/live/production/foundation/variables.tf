@@ -158,3 +158,9 @@ variable "budget_alert_emails" {
   description = "Recipients of budget alerts."
   type        = list(string)
 }
+
+variable "allow_destroy" {
+  description = "Teardown switch. Apply once with true (protections off, buckets/repositories emptied on destroy, secrets deleted without recovery window), then run the destroy. Keep false otherwise."
+  type        = bool
+  default     = false
+}

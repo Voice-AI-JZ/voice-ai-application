@@ -26,7 +26,7 @@ module "bucket" {
   version = "5.18.0"
 
   bucket        = var.bucket_name
-  force_destroy = false
+  force_destroy = var.force_destroy
 
   # The application sends ServerSideEncryption=AES256 on every PutObject; the default matches it.
   server_side_encryption_configuration = {

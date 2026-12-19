@@ -180,3 +180,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "allow_destroy" {
+  description = "Teardown: documents bucket emptied on destroy, secrets deleted without recovery window (so a re-provisioning can reuse the names), shortest KMS deletion window."
+  type        = bool
+  default     = false
+}

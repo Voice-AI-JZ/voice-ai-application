@@ -144,7 +144,7 @@ resource "aws_kms_key" "platform" {
   description             = "${local.name} platform secrets"
   policy                  = data.aws_iam_policy_document.platform_key.json
   enable_key_rotation     = true
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.allow_destroy ? 7 : 30
   tags                    = var.tags
 }
 
@@ -158,11 +158,12 @@ locals {
 
 resource "aws_secretsmanager_secret" "platform" {
   #checkov:skip=CKV2_AWS_57:GitHub App keys and Grafana tokens are issued and rotated by those services (populate-secrets.sh)
-  for_each    = local.platform_secrets
-  name        = "voiceai/platform/${each.key}"
-  description = each.value
-  kms_key_id  = aws_kms_key.platform.arn
-  tags        = var.tags
+  for_each                = local.platform_secrets
+  name                    = "voiceai/platform/${each.key}"
+  description             = each.value
+  kms_key_id              = aws_kms_key.platform.arn
+  recovery_window_in_days = var.allow_destroy ? 0 : 30
+  tags                    = var.tags
 }
 
 data "aws_iam_policy_document" "platform_secrets_trust" {

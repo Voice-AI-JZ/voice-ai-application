@@ -28,7 +28,7 @@ unzip -o "terraform_${terraform_version}_linux_amd64.zip" -d /usr/local/bin
 cd /
 rm -rf "$tmp"
 %{ if purpose == "runner" ~}
-# The GitHub Actions runner is registered by an operator with infrastructure/scripts/register-runner.sh (through SSM),
+# The GitHub Actions runner is registered by an operator with infrastructure/scripts/runner-setup.sh (through SSM),
 # because a registration token is short-lived and must not be stored in user data.
 useradd --create-home --shell /bin/bash runner || true
 %{ endif ~}

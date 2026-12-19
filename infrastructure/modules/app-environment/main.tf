@@ -46,7 +46,7 @@ resource "aws_kms_key" "secrets" {
   description             = "Secrets Manager secrets of ${local.name}"
   policy                  = data.aws_iam_policy_document.secrets_key.json
   enable_key_rotation     = true
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.allow_destroy ? 7 : 30
   tags                    = local.tags
 }
 
@@ -230,6 +230,7 @@ module "documents" {
   workload_role_arns      = [for role in aws_iam_role.workload : role.arn]
   admin_role_arns         = var.break_glass_role_arns
   noncurrent_version_days = var.documents_noncurrent_version_days
+  force_destroy           = var.allow_destroy
   tags                    = local.tags
 }
 
@@ -256,7 +257,7 @@ resource "aws_secretsmanager_secret" "this" {
   name                    = "${local.secret_ns}/${each.key}"
   description             = each.value
   kms_key_id              = aws_kms_key.secrets.arn
-  recovery_window_in_days = var.deletion_protection ? 30 : 7
+  recovery_window_in_days = var.allow_destroy ? 0 : (var.deletion_protection ? 30 : 7)
   tags                    = local.tags
 }
 

@@ -27,6 +27,7 @@ locals {
 module "environment" {
   source = "../../../modules/app-environment"
 
+  allow_destroy                        = var.allow_destroy
   environment                          = "production"
   cluster_name                         = local.foundation.cluster_name
   vpc_id                               = local.foundation.vpc_id
@@ -53,7 +54,7 @@ module "environment" {
   separate_broker                = true
   broker_node_type               = "cache.m7g.large"
   redis_snapshot_retention_days  = 7
-  deletion_protection            = true
+  deletion_protection            = !var.allow_destroy # teardown: no final snapshot either (take one by hand if you need it)
 
   smoke_account_email   = var.smoke_account_email
   secret_versions       = var.secret_versions

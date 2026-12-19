@@ -27,6 +27,7 @@ locals {
 module "environment" {
   source = "../../../modules/app-environment"
 
+  allow_destroy                        = var.allow_destroy
   environment                          = "dev"
   cluster_name                         = local.foundation.cluster_name
   vpc_id                               = local.foundation.vpc_id

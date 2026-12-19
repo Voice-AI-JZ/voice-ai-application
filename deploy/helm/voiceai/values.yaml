@@ -254,6 +254,9 @@ ingress:
   # Restrict who may reach the ALB (e.g. office CIDRs for qa); default: everyone.
   inboundCidrs: ["0.0.0.0/0"]
   wafv2AclArn: ""
+  # ALB deletion protection. null = on in production, off elsewhere. Set false (GitOps PR, synced) before a deliberate
+  # teardown: the controller cannot delete a protected ALB, so the Ingress (and the namespace) would never go away.
+  deletionProtection: null
   extraAnnotations: {}
 
 networkPolicy:

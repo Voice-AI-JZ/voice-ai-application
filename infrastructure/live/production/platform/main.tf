@@ -35,6 +35,7 @@ resource "terraform_data" "cluster_ready" {
 module "platform" {
   source = "../../../modules/eks-platform"
 
+  allow_destroy         = var.allow_destroy
   account_group         = local.account_group
   cluster_name          = local.foundation.cluster_name
   vpc_id                = local.foundation.vpc_id

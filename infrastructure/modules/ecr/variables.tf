@@ -31,3 +31,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "force_delete" {
+  description = "Delete the repositories even if they contain images (teardown only)."
+  type        = bool
+  default     = false
+}

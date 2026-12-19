@@ -93,6 +93,7 @@ module "ecr" {
 
   repositories       = ["voiceai/backend", "voiceai/frontend"]
   keep_tagged_images = 100 # only promoted releases arrive here; 100 is the production rollback window
+  force_delete       = var.allow_destroy
   tags               = local.tags
 }
 
@@ -167,7 +168,7 @@ module "eks" {
 
   node_groups                      = var.node_groups
   control_plane_log_retention_days = 365
-  deletion_protection              = true
+  deletion_protection              = !var.allow_destroy
   tags                             = local.tags
 }
 

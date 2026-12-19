@@ -95,6 +95,7 @@ module "ecr" {
   keep_tagged_images = 300
   # The production promotion role pulls approved images by digest (set after the production foundation exists).
   cross_account_reader_arns = var.production_promotion_role_arns
+  force_delete              = var.allow_destroy
   tags                      = local.tags
 }
 

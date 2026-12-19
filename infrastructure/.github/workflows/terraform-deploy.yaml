@@ -1,7 +1,14 @@
 # Plan and apply ONE Terraform layer of ONE account, started by hand from main. The apply job applies exactly the plan
-# the plan job produced (and a reviewer saw): same commit, same Terraform version and provider lock file, checksum
-# verified, at most PLAN_MAX_AGE_MINUTES old. The plan file is encrypted (it can contain resource attributes) and kept
-# for one day. Runs on the same state are serialised (concurrency group + S3 lock file).
+# the plan job produced (and a reviewer saw): same commit, same Terraform version and provider lock file, same
+# operation, checksum verified, at most PLAN_MAX_AGE_MINUTES old. The plan file is encrypted (it can contain resource
+# attributes) and kept for one day. Runs on the same state are serialised (concurrency group + S3 lock file).
+#
+# operation=destroy (teardown, docs/aws/setup-guide.md) plans `terraform plan -destroy` and applies it through the same
+# reviewed path. It is refused unless the confirmation input repeats "destroy <account>/<layer>" and TF_VARS sets
+# "allow_destroy": true for the layer. That value must have been APPLIED before (protections off, buckets emptied on
+# destroy, no secret recovery window): a destroy plan works with the attributes already in the state.
+#
+# The platform layer runs on the self-hosted runner of its account (label voiceai-vpc-<account>, runner-setup.sh).
 #
 # GitHub environments (Settings → Environments), each with variables AWS_ACCOUNT_ID, AWS_REGION, TF_ROLE_ARN,
 # TF_STATE_BUCKET, TF_VARS (JSON: layer => input variables) and the secret TF_PLAN_ENCRYPTION_KEY:
@@ -21,6 +28,15 @@ on:
         description: Layer (data-* must match the account)
         type: choice
         options: [foundation, platform, data-dev, data-qa, data-staging, data-production]
+      operation:
+        description: apply (create or update) or destroy (teardown)
+        type: choice
+        options: [apply, destroy]
+        default: apply
+      confirm:
+        description: 'Only for destroy: type "destroy <account>/<layer>"'
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -46,6 +62,8 @@ jobs:
         env:
           ACCOUNT: ${{ inputs.account }}
           LAYER: ${{ inputs.layer }}
+          OPERATION: ${{ inputs.operation }}
+          CONFIRM: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
@@ -56,9 +74,13 @@ jobs:
             production/foundation|production/platform|production/data-production) ;;
             *) echo "::error::$LAYER does not exist in the $ACCOUNT account"; exit 1 ;;
           esac
-          # The platform layer talks to the private EKS endpoint: only the VPC-connected self-hosted runner reaches it.
+          if [[ "$OPERATION" == destroy && "$CONFIRM" != "destroy $ACCOUNT/$LAYER" ]]; then
+            echo "::error::a destroy needs the confirmation input: destroy $ACCOUNT/$LAYER"; exit 1
+          fi
+          # The platform layer talks to the private EKS endpoint: only the VPC-connected runner OF THIS ACCOUNT reaches
+          # it. runner-setup.sh registers it with this single label (no default labels), so no other job lands there.
           if [[ "$LAYER" == platform ]]; then
-            echo 'runner=["self-hosted","voiceai-vpc"]' >> "$GITHUB_OUTPUT"
+            echo "runner=[\"voiceai-vpc-$ACCOUNT\"]" >> "$GITHUB_OUTPUT"   # ACCOUNT was validated above
           else
             echo 'runner="ubuntu-24.04"' >> "$GITHUB_OUTPUT"
           fi
@@ -88,6 +110,7 @@ jobs:
         working-directory: ${{ env.LAYER_DIR }}
         env:
           LAYER: ${{ inputs.layer }}
+          OPERATION: ${{ inputs.operation }}
           TF_VARS: ${{ vars.TF_VARS }}
           STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
           AWS_REGION: ${{ vars.AWS_REGION }}
@@ -96,17 +119,23 @@ jobs:
           set -euo pipefail
           { echo "bucket = \"$STATE_BUCKET\""; echo "region = \"$AWS_REGION\""; } > ../backend.hcl
           jq --arg layer "$LAYER" '.[$layer] // error("TF_VARS has no entry for " + $layer)' <<< "$TF_VARS" > terraform.tfvars.json
+          mode=()
+          if [[ "$OPERATION" == destroy ]]; then
+            jq -e '.allow_destroy == true' terraform.tfvars.json > /dev/null \
+              || { echo "::error::TF_VARS.$LAYER must set allow_destroy to true, and that must be applied before the destroy"; exit 1; }
+            mode=(-destroy)
+          fi
           terraform init -backend-config=../backend.hcl -lockfile=readonly
-          terraform plan -lock-timeout=10m -no-color -out=tfplan | tee plan.txt
+          terraform plan "${mode[@]}" -lock-timeout=10m -no-color -out=tfplan | tee plan.txt
           mkdir -p "$RUNNER_TEMP/plan"
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PLAN_KEY -in tfplan -out "$RUNNER_TEMP/plan/tfplan.enc"
           jq -n --arg sha "$GITHUB_SHA" --arg tf "$TF_VERSION" --arg lock "$(sha256sum .terraform.lock.hcl | cut -d' ' -f1)" \
-                --arg plan "$(sha256sum tfplan | cut -d' ' -f1)" --arg created "$(date -u +%s)" \
-                '{commit: $sha, terraform: $tf, lockfile: $lock, plan_sha256: $plan, created: ($created | tonumber)}' \
+                --arg plan "$(sha256sum tfplan | cut -d' ' -f1)" --arg created "$(date -u +%s)" --arg op "$OPERATION" \
+                '{commit: $sha, terraform: $tf, lockfile: $lock, plan_sha256: $plan, created: ($created | tonumber), operation: $op}' \
                 > "$RUNNER_TEMP/plan/metadata.json"
           rm -f tfplan
           {
-            echo "## ${{ inputs.account }}/$LAYER at \`${GITHUB_SHA::12}\`"
+            echo "## $OPERATION ${{ inputs.account }}/$LAYER at \`${GITHUB_SHA::12}\`"
             echo '<details><summary>terraform plan</summary>'
             echo
             echo '```'
@@ -144,10 +173,12 @@ jobs:
         working-directory: ${{ env.LAYER_DIR }}
         env:
           PLAN_KEY: ${{ secrets.TF_PLAN_ENCRYPTION_KEY }}
+          OPERATION: ${{ inputs.operation }}
         run: |
           set -euo pipefail
           meta="$RUNNER_TEMP/plan/metadata.json"
           [[ "$(jq -r .commit "$meta")" == "$GITHUB_SHA" ]] || { echo "::error::plan was made from another commit"; exit 1; }
+          [[ "$(jq -r .operation "$meta")" == "$OPERATION" ]] || { echo "::error::plan was made for another operation"; exit 1; }
           [[ "$(jq -r .terraform "$meta")" == "$TF_VERSION" ]] || { echo "::error::Terraform version differs"; exit 1; }
           [[ "$(jq -r .lockfile "$meta")" == "$(sha256sum .terraform.lock.hcl | cut -d' ' -f1)" ]] || { echo "::error::provider lock file differs"; exit 1; }
           age=$(( ($(date -u +%s) - $(jq -r .created "$meta")) / 60 ))

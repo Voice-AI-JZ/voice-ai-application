@@ -35,3 +35,9 @@ variable "gitops_repository_url" {
   description = "HTTPS URL of the nonprod GitOps repository, e.g. https://github.com/<owner>/voiceai-gitops-nonprod.git"
   type        = string
 }
+
+variable "allow_destroy" {
+  description = "Teardown switch. Apply once with true (protections off, buckets/repositories emptied on destroy, secrets deleted without recovery window), then run the destroy. Keep false otherwise."
+  type        = bool
+  default     = false
+}

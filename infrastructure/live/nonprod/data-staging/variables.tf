@@ -76,3 +76,9 @@ variable "break_glass_role_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "allow_destroy" {
+  description = "Teardown switch. Apply once with true (protections off, buckets/repositories emptied on destroy, secrets deleted without recovery window), then run the destroy. Keep false otherwise."
+  type        = bool
+  default     = false
+}

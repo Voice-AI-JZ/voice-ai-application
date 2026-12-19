@@ -50,6 +50,12 @@ app.kubernetes.io/component: {{ .component }}
 {{- printf "https://%s" .Values.publicHost -}}
 {{- end -}}
 
+{{/* ALB deletion protection: ingress.deletionProtection when set (true/false), otherwise on in production only. */}}
+{{- define "voiceai.albDeletionProtection" -}}
+{{- $p := .Values.ingress.deletionProtection -}}
+{{- if kindIs "bool" $p -}}{{ $p }}{{- else -}}{{ eq .Values.environment "production" }}{{- end -}}
+{{- end -}}
+
 {{- define "voiceai.podSecurityContext" -}}
 {{- $ctx := deepCopy .root.Values.podSecurityContext -}}
 {{- $_ := set $ctx "runAsUser" .uid -}}

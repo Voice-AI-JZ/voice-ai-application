@@ -41,7 +41,7 @@ module "repository" {
   repository_image_tag_mutability = "IMMUTABLE"
   repository_image_scan_on_push   = true
   repository_encryption_type      = "KMS"
-  repository_force_delete         = false
+  repository_force_delete         = var.force_delete
 
   create_lifecycle_policy     = true
   repository_lifecycle_policy = local.lifecycle_policy

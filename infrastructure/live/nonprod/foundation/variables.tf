@@ -32,9 +32,13 @@ variable "github_owner" {
 }
 
 variable "application_repository" {
-  description = "Application repository (its release workflow builds the images)."
+  description = "Name (without owner) of the application repository whose release workflow builds the images. It is part of the exact OIDC subject of the image-build role, so it has no default: a wrong name only shows up as AccessDenied in the release workflow."
   type        = string
-  default     = "voiceai"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._-]+$", var.application_repository))
+    error_message = "application_repository is the repository name only (no owner, no URL)."
+  }
 }
 
 variable "gitops_repository" {
@@ -159,4 +163,10 @@ variable "monthly_budget_usd" {
 variable "budget_alert_emails" {
   description = "Recipients of budget alerts."
   type        = list(string)
+}
+
+variable "allow_destroy" {
+  description = "Teardown switch. Apply once with true (protections off, buckets/repositories emptied on destroy, secrets deleted without recovery window), then run the destroy. Keep false otherwise."
+  type        = bool
+  default     = false
 }
