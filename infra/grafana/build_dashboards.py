@@ -567,8 +567,8 @@ def services_dashboard() -> dict:
                      [("sum by (role) (voiceai_ws_connections" + app() + ")", "{{role}}")]), 12, 7)
 
     L.add(timeseries("Memory per process",
-                     "Resident memory. Railway stops a container at its limit: a steady climb is a leak, a saw-tooth that "
-                     "ends in a new process is the kill. One line per process; a voice job is one call.",
+                     "Resident memory. Kubernetes kills a container at its limit (OOMKilled): a steady climb is a "
+                     "leak, a saw-tooth that ends in a new process is the kill. One line per process; a voice job is one call.",
                      [("max by (job, instance) (process_memory_usage_bytes" + app() + ")", "{{job}} {{instance}}")],
                      unit="bytes"), 8, 8)
     L.add(timeseries("CPU per service",
@@ -673,8 +673,8 @@ def services_dashboard() -> dict:
                      [(count("lk_agents_usage_stt_audio_duration_seconds_total", window="$__interval"), "STT audio"),
                       (count("lk_agents_usage_tts_audio_duration_seconds_total", window="$__interval"), "TTS audio")],
                      unit="s", bars=True, stack=True), 8, 8)
-    L.add(timeseries("Alloy export queue and failed sends (Railway only)",
-                     "From the Alloy service's own metrics. queue_size climbing = Grafana Cloud is not accepting data "
+    L.add(timeseries("Alloy export queue and failed sends (deployed environments)",
+                     "From each environment's Alloy collector. queue_size climbing = Grafana Cloud is not accepting data "
                      "(the volume-backed queue holds it); send_failed > 0 = retries exhausted, data was dropped. "
                      "Empty locally (otel-lgtm has no Alloy).",
                      [("max(otelcol_exporter_queue_size)", "queue size"),

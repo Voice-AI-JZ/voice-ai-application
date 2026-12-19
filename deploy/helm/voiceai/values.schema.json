@@ -1,0 +1,184 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "voiceai chart values",
+  "type": "object",
+  "required": ["environment", "release", "images", "config", "externalSecrets", "api", "voice", "ingestion", "dispatcher", "frontend", "alloy", "migrations", "smoke", "ingress", "networkPolicy"],
+  "definitions": {
+    "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "pinnedImage": {
+      "type": "object",
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[^@ ]+$", "not": {"pattern": ":[^/]*$"}, "description": "registry[:port]/repository without tag or digest"},
+        "tag": {"type": "string"},
+        "digest": {"$ref": "#/definitions/digest"}
+      }
+    },
+    "resources": {
+      "type": "object",
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": {"type": "object", "required": ["cpu", "memory"]},
+        "limits": {"type": "object", "required": ["memory"]}
+      }
+    },
+    "cidrList": {"type": "array", "items": {"type": "string", "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}$"}},
+    "envMap": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}},
+    "replicas": {"type": "integer", "minimum": 0}
+  },
+  "properties": {
+    "nameOverride": {"type": "string", "minLength": 1},
+    "environment": {"type": "string", "enum": ["dev", "qa", "staging", "production"]},
+    "release": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^r[0-9]+-[0-9a-f]{7,40}$", "description": "release id from the release manifest"},
+        "gitSha": {"type": "string", "pattern": "^([0-9a-f]{40})?$"},
+        "chartVersion": {"type": "string"}
+      }
+    },
+    "images": {
+      "type": "object",
+      "required": ["backend", "frontend", "alloy"],
+      "properties": {
+        "backend": {"$ref": "#/definitions/pinnedImage"},
+        "frontend": {"$ref": "#/definitions/pinnedImage"},
+        "alloy": {"$ref": "#/definitions/pinnedImage"},
+        "pullPolicy": {"type": "string", "enum": ["IfNotPresent", "Always", "Never"]}
+      }
+    },
+    "publicHost": {"type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$|^$"},
+    "aws": {"type": "object", "properties": {"region": {"type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$"}}},
+    "config": {
+      "type": "object",
+      "required": ["appEnv", "agentName", "livekitUrl", "s3Bucket"],
+      "properties": {
+        "appEnv": {"type": "string", "enum": ["development", "test", "production"]},
+        "livekitUrl": {"type": "string", "pattern": "^(wss://.+)?$"},
+        "agentName": {"type": "string"},
+        "s3Bucket": {"type": "string"},
+        "s3KeyPrefix": {"type": "string", "pattern": "^documents/"},
+        "embeddingProvider": {"type": "string", "enum": ["mock", "openai"]},
+        "llmProvider": {"type": "string", "enum": ["mock", "openai"]},
+        "voiceLlmProvider": {"type": "string", "enum": ["mock", "openai"]},
+        "extraEnv": {"$ref": "#/definitions/envMap"}
+      }
+    },
+    "externalSecrets": {
+      "type": "object",
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "clusterSecretStore": {"type": "string"},
+        "refreshInterval": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+        "separateBroker": {"type": "boolean"},
+        "databaseSslMode": {"type": "string", "enum": ["verify-full", "verify-ca", "require", "disable"]},
+        "keys": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "api": {
+      "type": "object",
+      "required": ["resources", "hpa"],
+      "properties": {
+        "replicas": {"$ref": "#/definitions/replicas"},
+        "webConcurrency": {"type": "integer", "minimum": 1},
+        "gracefulShutdownSeconds": {"type": "integer", "minimum": 1},
+        "preStopSleepSeconds": {"type": "integer", "minimum": 0},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 1},
+        "forwardedAllowIps": {"type": "string", "minLength": 1},
+        "resources": {"$ref": "#/definitions/resources"},
+        "extraEnv": {"$ref": "#/definitions/envMap"},
+        "hpa": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "minReplicas": {"type": "integer", "minimum": 1},
+            "maxReplicas": {"type": "integer", "minimum": 1},
+            "targetCPUUtilizationPercentage": {"type": "integer", "minimum": 10, "maximum": 100}
+          }
+        }
+      }
+    },
+    "frontend": {"type": "object", "required": ["resources"], "properties": {"replicas": {"$ref": "#/definitions/replicas"}, "resources": {"$ref": "#/definitions/resources"}}},
+    "voice": {
+      "type": "object",
+      "required": ["resources", "drainTimeoutSeconds", "terminationMarginSeconds"],
+      "properties": {
+        "replicas": {"$ref": "#/definitions/replicas"},
+        "idleProcesses": {"type": "integer", "minimum": 0},
+        "drainTimeoutSeconds": {"type": "integer", "minimum": 30},
+        "terminationMarginSeconds": {"type": "integer", "minimum": 15},
+        "resources": {"$ref": "#/definitions/resources"},
+        "extraEnv": {"$ref": "#/definitions/envMap"}
+      }
+    },
+    "ingestion": {
+      "type": "object",
+      "required": ["resources"],
+      "properties": {
+        "replicas": {"$ref": "#/definitions/replicas"},
+        "concurrency": {"type": "integer", "minimum": 1},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 30},
+        "resources": {"$ref": "#/definitions/resources"},
+        "extraEnv": {"$ref": "#/definitions/envMap"}
+      }
+    },
+    "dispatcher": {"type": "object", "required": ["resources"], "properties": {"replicas": {"$ref": "#/definitions/replicas"}, "resources": {"$ref": "#/definitions/resources"}, "extraEnv": {"$ref": "#/definitions/envMap"}}},
+    "alloy": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "memoryLimitMiB": {"type": "integer", "minimum": 64},
+        "queueSize": {"type": "integer", "minimum": 100},
+        "retryMaxElapsed": {"type": "string", "pattern": "^[0-9]+(s|m|h)$"},
+        "storage": {"type": "object", "required": ["size", "storageClassName"]},
+        "resources": {"$ref": "#/definitions/resources"}
+      }
+    },
+    "migrations": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "seedDemoData": {"type": "boolean"},
+        "lockTimeout": {"type": "string", "pattern": "^[0-9]+(ms|s|min)$"},
+        "activeDeadlineSeconds": {"type": "integer", "minimum": 60},
+        "backoffLimit": {"type": "integer", "minimum": 0, "maximum": 3}
+      }
+    },
+    "smoke": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "checks": {"type": "string", "pattern": "^(all|(rollout|health|frontend|auth|websocket|telemetry|documents|call)(,(rollout|health|frontend|auth|websocket|telemetry|documents|call))*)$"},
+        "healthRounds": {"type": "integer", "minimum": 1},
+        "callLine": {"type": "string"},
+        "baseUrlOverride": {"type": "string"},
+        "insecureTls": {"type": "boolean"}
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "certificateArn": {"type": "string", "pattern": "^(arn:aws[a-z-]*:acm:[a-z0-9-]+:[0-9]{12}:certificate/.+)?$"},
+        "groupName": {"type": "string"},
+        "idleTimeoutSeconds": {"type": "integer", "minimum": 30, "maximum": 4000},
+        "deregistrationDelaySeconds": {"type": "integer", "minimum": 0, "maximum": 3600},
+        "inboundCidrs": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "wafv2AclArn": {"type": "string"},
+        "deletionProtection": {"type": ["boolean", "null"]}
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "albSourceCidrs": {"$ref": "#/definitions/cidrList"},
+        "probeSourceCidrs": {"$ref": "#/definitions/cidrList"},
+        "dataCidrs": {"$ref": "#/definitions/cidrList"},
+        "kubeApiCidrs": {"$ref": "#/definitions/cidrList"}
+      }
+    }
+  }
+}

@@ -24,9 +24,7 @@ def _counts(session: Session) -> dict[str, int]:
 def test_seed_contents_and_idempotency(seeded) -> None:
     engine = sa.create_engine(get_settings().sync_database_url)
     with Session(engine) as session:
-        roles = dict(
-            session.execute(sa.select(User.role, sa.func.count()).group_by(User.role)).all()
-        )
+        roles = dict(session.execute(sa.select(User.role, sa.func.count()).group_by(User.role)).all())
         assert roles[UserRole.admin] >= 1 and roles[UserRole.business] >= 1
 
         business = session.scalar(sa.select(Business).where(Business.name == "Müller Haustechnik GmbH"))

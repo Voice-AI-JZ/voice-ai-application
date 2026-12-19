@@ -32,8 +32,9 @@ async def test_mock_rerank_prefers_word_overlap() -> None:
 
 
 async def test_answer_falls_back_when_llm_fails() -> None:
-    passage = Passage(chunk_id="c", document_id="d", filename="f", heading=None, page=None, content="x", score=1,
-                      sources=["vector"])
+    passage = Passage(
+        chunk_id="c", document_id="d", filename="f", heading=None, page=None, content="x", score=1, sources=["vector"]
+    )
     assert await _answer(FailingLLM(), "q", [passage]) == NOT_FOUND_ANSWER
     assert await _answer(MockLLM(), "q", []) == NOT_FOUND_ANSWER
 

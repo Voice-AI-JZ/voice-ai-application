@@ -223,7 +223,7 @@
   {
    "type": "timeseries",
    "title": "Memory per process",
-   "description": "Resident memory. Railway stops a container at its limit: a steady climb is a leak, a saw-tooth that ends in a new process is the kill. One line per process; a voice job is one call.",
+   "description": "Resident memory. Kubernetes kills a container at its limit (OOMKilled): a steady climb is a leak, a saw-tooth that ends in a new process is the kill. One line per process; a voice job is one call.",
    "datasource": {
     "type": "prometheus",
     "uid": "${DS_PROMETHEUS}"
@@ -1403,8 +1403,8 @@
   },
   {
    "type": "timeseries",
-   "title": "Alloy export queue and failed sends (Railway only)",
-   "description": "From the Alloy service's own metrics. queue_size climbing = Grafana Cloud is not accepting data (the volume-backed queue holds it); send_failed > 0 = retries exhausted, data was dropped. Empty locally (otel-lgtm has no Alloy).",
+   "title": "Alloy export queue and failed sends (deployed environments)",
+   "description": "From each environment's Alloy collector. queue_size climbing = Grafana Cloud is not accepting data (the volume-backed queue holds it); send_failed > 0 = retries exhausted, data was dropped. Empty locally (otel-lgtm has no Alloy).",
    "datasource": {
     "type": "prometheus",
     "uid": "${DS_PROMETHEUS}"

@@ -58,8 +58,9 @@ async def test_accept_swaps_offer_deadline_for_join_deadline_and_join_timeout_mo
     async with Capture(env["redis"], vs) as cap:
         first = await request(env, call_id, "de")
         token = env["ids"][name_of(env, first["receptionist_id"])][1]
-        r = await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": first["handoff_id"]},
-                                     headers=auth(token))
+        r = await env["client"].post(
+            f"/api/calls/{call_id}/accept", json={"handoff_id": first["handoff_id"]}, headers=auth(token)
+        )
         assert r.status_code == 200
         members = await env["redis"].zrange(DEADLINES_KEY, 0, -1)
         assert f"join|{call_id}|{first['handoff_id']}" in members
@@ -83,12 +84,14 @@ async def test_ai_stop_timeout_forces_human_active(env, monkeypatch) -> None:
     rid, token = env["ids"]["ravi"]
     async with Capture(env["redis"], vs) as cap:
         offer = await request(env, call_id, "hi")
-        await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]},
-                                 headers=auth(token))
+        await env["client"].post(
+            f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]}, headers=auth(token)
+        )
         # The participant_joined webhook has recorded the receptionist: no LiveKit API call is needed.
         await env["redis"].hset(call_key(call_id), "receptionist_in_room", f"receptionist-{rid}")
-        ready = await env["client"].post(f"/api/calls/{call_id}/receptionist-ready",
-                                         json={"handoff_id": offer["handoff_id"]}, headers=auth(token))
+        ready = await env["client"].post(
+            f"/api/calls/{call_id}/receptionist-ready", json={"handoff_id": offer["handoff_id"]}, headers=auth(token)
+        )
         assert ready.json() == {"state": "human_connecting"}
         members = await env["redis"].zrange(DEADLINES_KEY, 0, -1)
         assert f"aistop|{call_id}|{offer['handoff_id']}" in members
@@ -102,12 +105,14 @@ async def test_ai_stop_timeout_forces_human_active(env, monkeypatch) -> None:
 
 async def test_ended_call_is_never_resurrected_in_postgres(env) -> None:
     call_id = await new_call(env, uuid.uuid4().hex)
-    r = await env["client"].post(f"/internal/calls/{call_id}/end", json={"reason": "customer_disconnected"},
-                                 headers=INTERNAL)
+    r = await env["client"].post(
+        f"/internal/calls/{call_id}/end", json={"reason": "customer_disconnected"}, headers=INTERNAL
+    )
     assert r.json() == {"ended": True}
     # A late mirror of an earlier Redis transition (release back to the AI) must not undo the terminal status.
-    await HandoffService(env["app"].state)._db_update(call_id, "handoff_declined", status="ai_active",
-                                                      assigned_receptionist_id=None)
+    await HandoffService(env["app"].state)._db_update(
+        call_id, "handoff_declined", status="ai_active", assigned_receptionist_id=None
+    )
     call = db_call(call_id)
     assert call.status == "ended" and call.end_reason == "customer_disconnected"
     assert "handoff_declined" in db_events(call_id)  # the event itself is still recorded
@@ -119,8 +124,9 @@ async def test_end_snapshot_is_atomic_with_state_change(env) -> None:
     call_id = await new_call(env, uuid.uuid4().hex)
     offer = await request(env, call_id, "hi")
     # Simulate the race: Postgres already ended, Redis still offered → end_call's Lua snapshot sees the claim.
-    r = await env["client"].post(f"/internal/calls/{call_id}/end", json={"reason": "customer_disconnected"},
-                                 headers=INTERNAL)
+    r = await env["client"].post(
+        f"/internal/calls/{call_id}/end", json={"reason": "customer_disconnected"}, headers=INTERNAL
+    )
     assert r.json() == {"ended": True}
     assert not await env["redis"].exists(busy_key(offer["receptionist_id"]))
     live = await env["redis"].hgetall(call_key(call_id))
@@ -133,17 +139,20 @@ async def test_idempotent_accept_repairs_db_mirror_and_complete_trusts_redis(env
     call_id = await new_call(env, uuid.uuid4().hex)
     rid, token = env["ids"]["ravi"]
     offer = await request(env, call_id, "hi")
-    first = await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]},
-                                     headers=auth(token))
+    first = await env["client"].post(
+        f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]}, headers=auth(token)
+    )
     assert first.status_code == 200
     # Pretend the first Postgres mirror write was lost.
     engine = sync_engine()
     with Session(engine) as session, session.begin():
-        session.execute(sa.update(Call).where(Call.id == uuid.UUID(call_id))
-                        .values(assigned_receptionist_id=None, status="offered"))
+        session.execute(
+            sa.update(Call).where(Call.id == uuid.UUID(call_id)).values(assigned_receptionist_id=None, status="offered")
+        )
     engine.dispose()
-    retry = await env["client"].post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]},
-                                     headers=auth(token))
+    retry = await env["client"].post(
+        f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]}, headers=auth(token)
+    )
     assert retry.status_code == 200
     call = db_call(call_id)
     assert str(call.assigned_receptionist_id) == rid and call.status == "joining"
@@ -164,8 +173,9 @@ async def test_handoff_failure_is_recorded_in_the_call_hash(env) -> None:
     call_id = await new_call(env, vs)
     rid, token = env["ids"]["ravi"]
     offer = await request(env, call_id, "hi")
-    await env["client"].post(f"/api/calls/{call_id}/decline", json={"handoff_id": offer["handoff_id"]},
-                             headers=auth(token))
+    await env["client"].post(
+        f"/api/calls/{call_id}/decline", json={"handoff_id": offer["handoff_id"]}, headers=auth(token)
+    )
     live = await env["redis"].hgetall(call_key(call_id))
     assert live["state"] == "ai_active"
     assert live["handoff_failure"] == "none_online_for_language" and float(live["handoff_failed_at"]) > 0
@@ -182,10 +192,12 @@ async def test_reaper_ends_overlong_and_state_lost_calls(env) -> None:
     fresh = await new_call(env, uuid.uuid4().hex)
     engine = sync_engine()
     with Session(engine) as session, session.begin():
-        session.execute(sa.update(Call).where(Call.id == uuid.UUID(old))
-                        .values(started_at=utcnow() - timedelta(hours=5)))
-        session.execute(sa.update(Call).where(Call.id == uuid.UUID(lost))
-                        .values(started_at=utcnow() - timedelta(minutes=15)))
+        session.execute(
+            sa.update(Call).where(Call.id == uuid.UUID(old)).values(started_at=utcnow() - timedelta(hours=5))
+        )
+        session.execute(
+            sa.update(Call).where(Call.id == uuid.UUID(lost)).values(started_at=utcnow() - timedelta(minutes=15))
+        )
     engine.dispose()
     await env["redis"].delete(call_key(lost))  # Redis lost the routing record (restart without persistence)
     await env["redis"].delete(REAPER_LOCK_KEY)
@@ -201,8 +213,9 @@ async def test_call_start_rate_limit_keys_always_expire(env) -> None:
     redis = env["redis"]
     for key in await redis.keys("ratelimit:*"):
         await redis.delete(key)
-    r = await env["client"].post("/api/calls/start", json={"customerPhoneNumber": "+494066969101",
-                                                           "businessPhoneNumber": "+493023125100"})
+    r = await env["client"].post(
+        "/api/calls/start", json={"customerPhoneNumber": "+494066969101", "businessPhoneNumber": "+493023125100"}
+    )
     assert r.status_code == 201
     keys = await redis.keys("ratelimit:callstart:*")
     assert len(keys) == 2  # per-IP and global
@@ -216,8 +229,9 @@ async def test_health_reports_realtime_relay(env) -> None:
 
 
 async def test_sweeper_ignores_stale_members(env) -> None:
-    await env["redis"].zadd(DEADLINES_KEY, {f"offer|{uuid.uuid4()}|deadbeef": time.time() - 5,
-                                            "bogus|x|y": time.time() - 5})
+    await env["redis"].zadd(
+        DEADLINES_KEY, {f"offer|{uuid.uuid4()}|deadbeef": time.time() - 5, "bogus|x|y": time.time() - 5}
+    )
     await asyncio.sleep(2.5)  # the per-process sweeper runs every second
     assert await env["redis"].zcard(DEADLINES_KEY) == 0
 
@@ -230,8 +244,9 @@ async def test_control_loop_reports_handoff_failure_from_the_hash_and_stops_when
     from app.workers.voice_agent.control import ControlCallbacks, run_call_control
 
     client = env["client"]
-    r = await client.post("/api/calls/start", json={"customerPhoneNumber": "+494066969103",
-                                                    "businessPhoneNumber": "+493023125100"})
+    r = await client.post(
+        "/api/calls/start", json={"customerPhoneNumber": "+494066969103", "businessPhoneNumber": "+493023125100"}
+    )
     call_id = r.json()["callId"]
     vs = uuid.uuid4().hex
     api = InternalApi("http://testserver", "test-internal-token", transport=httpx.ASGITransport(app=app))
@@ -244,18 +259,27 @@ async def test_control_loop_reports_handoff_failure_from_the_hash_and_stops_when
         return None
 
     registered = asyncio.Event()
-    control = asyncio.create_task(run_call_control(
-        env["redis"], api, call_id, vs,
-        ControlCallbacks(hand_over=noop, handoff_failed=handoff_failed, call_ended=noop), registered=registered,
-    ))
+    control = asyncio.create_task(
+        run_call_control(
+            env["redis"],
+            api,
+            call_id,
+            vs,
+            ControlCallbacks(hand_over=noop, handoff_failed=handoff_failed, call_ended=noop),
+            registered=registered,
+        )
+    )
     try:
         await asyncio.wait_for(registered.wait(), 5)
         # The only Hindi speaker declines: the API records the failure in the hash as well as publishing it.
         await online(env, "ravi")
         offer = await request(env, call_id, "hi")
         app.state.drop_ready_publish = True  # irrelevant here, but proves nothing depends on the publish
-        r = await client.post(f"/api/calls/{call_id}/decline", json={"handoff_id": offer["handoff_id"]},
-                              headers=auth(env["ids"]["ravi"][1]))
+        r = await client.post(
+            f"/api/calls/{call_id}/decline",
+            json={"handoff_id": offer["handoff_id"]},
+            headers=auth(env["ids"]["ravi"][1]),
+        )
         assert r.json() == {"declined": True}
         for _ in range(60):
             if failures:
@@ -266,8 +290,9 @@ async def test_control_loop_reports_handoff_failure_from_the_hash_and_stops_when
         assert len(failures) == 1
 
         # A second voice session registers for the same call: the first loop must stop.
-        r = await client.post(f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": uuid.uuid4().hex},
-                              headers=INTERNAL)
+        r = await client.post(
+            f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": uuid.uuid4().hex}, headers=INTERNAL
+        )
         assert r.status_code == 200
         assert await asyncio.wait_for(control, timeout=5) == "superseded"
     finally:

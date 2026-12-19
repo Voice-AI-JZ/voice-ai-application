@@ -8,8 +8,19 @@ const HEARTBEAT_MS = 15_000;
 const MAX_BACKOFF_MS = 30_000;
 
 /**
+ * Delay before reconnect attempt `attempt` (0-based): exponential, capped, with "equal jitter" (half fixed, half
+ * random) so that every browser disconnected by the same API rollout does not reconnect in the same instant.
+ */
+export function reconnectDelay(attempt: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt);
+  return Math.round(ceiling / 2 + random() * (ceiling / 2));
+}
+
+/**
  * One authenticated WebSocket per signed-in business owner or receptionist.
- * Obtains a single-use ticket, heartbeats every 15 s and reconnects with exponential backoff.
+ * Obtains a single-use ticket, heartbeats every 15 s and reconnects with jittered exponential backoff. Pub/sub
+ * events sent while the socket was down are not replayed, so after a reconnect it dispatches `connection.resumed`
+ * and subscribers re-fetch their state from the API.
  */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { user, token } = useAuth();
@@ -37,6 +48,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
     let stopped = false;
+    let wasReady = false; // a previous socket reached connection.ready: the next ready is a resume
 
     const dispatch = (event: RealtimeEvent) => {
       for (const key of [event.type, "*"]) {
@@ -52,7 +64,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     const scheduleReconnect = () => {
       if (stopped) return;
-      const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt);
+      const delay = reconnectDelay(attempt);
       attempt += 1;
       retryTimer = setTimeout(connect, delay);
     };
@@ -87,6 +99,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           setStatus("online");
         }
         dispatch(event);
+        if (event.type === "connection.ready") {
+          if (wasReady) dispatch({ type: "connection.resumed" });
+          wasReady = true;
+        }
       };
       socket.onclose = () => {
         clearInterval(heartbeat);

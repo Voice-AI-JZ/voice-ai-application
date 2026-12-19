@@ -106,6 +106,9 @@ export function DocumentsPage({ basePath = "/api/business/documents", canUpload 
     );
   });
 
+  // Status events missed while the socket was down are not replayed: re-fetch after a reconnect.
+  useRealtimeEvent("connection.resumed", () => void reload());
+
   // Deleted elsewhere (another tab, or this one): drop the row without a reload.
   useRealtimeEvent("document.deleted", (event) => {
     setDocs((current) => current?.filter((d) => d.id !== event.document_id) ?? current);

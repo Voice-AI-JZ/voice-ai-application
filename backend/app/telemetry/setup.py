@@ -45,7 +45,23 @@ BATCH_DELAY_MS = 2000
 SHUTDOWN_TIMEOUT_S = 5.0
 # Latency histograms are recorded in seconds; the SDK's default buckets (0..10000) are meant for milliseconds.
 SECONDS_BUCKETS = (
-    0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+    30.0,
+    60.0,
+    120.0,
+    300.0,
+    600.0,
+    1800.0,
 )
 CONSOLE_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
@@ -64,11 +80,7 @@ class Telemetry:
         if not self.enabled:
             return
         _run_bounded(
-            [
-                p.force_flush
-                for p in (self.tracer_provider, self.meter_provider, self.logger_provider)
-                if p is not None
-            ],
+            [p.force_flush for p in (self.tracer_provider, self.meter_provider, self.logger_provider) if p is not None],
             timeout_s,
         )
 
@@ -229,11 +241,16 @@ class WorkflowRootSampler(Sampler):
 
 
 def build_resource(service_name: str, settings: Settings) -> Resource:
-    """Identity of this process. `service.instance.id` includes the pid (several processes share one Railway replica:
-    two uvicorn workers, Celery children, LiveKit job processes) and a random part: pids repeat when a container
-    restarts, and a counter that starts over inside an existing series would look like lost or extra events."""
-    replica = os.environ.get("RAILWAY_REPLICA_ID") or socket.gethostname()
-    version = (os.environ.get("RAILWAY_GIT_COMMIT_SHA") or "")[:12] or APP_VERSION
+    """Identity of this process. `service.instance.id` includes the pid (several processes share one pod: uvicorn
+    workers, Celery children, LiveKit job processes) and a random part: pids repeat when a container restarts, and a
+    counter that starts over inside an existing series would look like lost or extra events.
+
+    On Kubernetes the Helm chart passes the pod's identity through the downward API (K8S_POD_NAME, K8S_NAMESPACE,
+    K8S_NODE_NAME) and the release identifier (APP_RELEASE), so every span, metric and log line says which release in
+    which environment produced it."""
+    replica = os.environ.get("K8S_POD_NAME") or socket.gethostname()
+    git_sha = os.environ.get("APP_GIT_SHA") or ""
+    version = settings.app_release or git_sha[:12] or APP_VERSION
     environment = settings.deployment_environment or settings.app_env
     attributes: dict[str, str | int] = {
         "service.name": service_name,
@@ -244,10 +261,18 @@ def build_resource(service_name: str, settings: Settings) -> Resource:
         "deployment.environment.name": environment,
         "process.pid": os.getpid(),
     }
-    if os.environ.get("RAILWAY_SERVICE_NAME"):
-        attributes["cloud.platform"] = "railway"
-        attributes["railway.service"] = os.environ["RAILWAY_SERVICE_NAME"]
-        attributes["railway.environment"] = os.environ.get("RAILWAY_ENVIRONMENT_NAME", "")
+    if git_sha:
+        attributes["vcs.ref.head.revision"] = git_sha
+    if os.environ.get("K8S_NAMESPACE"):
+        attributes.update(
+            {
+                "cloud.provider": "aws",
+                "cloud.platform": "aws_eks",
+                "k8s.namespace.name": os.environ["K8S_NAMESPACE"],
+                "k8s.pod.name": replica,
+                "k8s.node.name": os.environ.get("K8S_NODE_NAME", ""),
+            }
+        )
     return Resource.create(attributes)  # also merges OTEL_RESOURCE_ATTRIBUTES from the environment
 
 
@@ -334,7 +359,7 @@ def _export_uvicorn_errors(handler: logging.Handler) -> None:
 
 
 class TraceFormatter(logging.Formatter):
-    """Console lines carry the current trace id, so a Railway log line can be pasted into Tempo."""
+    """Console lines carry the current trace id, so a container log line can be pasted into Tempo."""
 
     def format(self, record: logging.LogRecord) -> str:
         line = super().format(record)

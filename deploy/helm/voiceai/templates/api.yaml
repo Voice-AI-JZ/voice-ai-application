@@ -1,0 +1,176 @@
+{{- $c := "api" -}}
+{{- $v := .Values.api -}}
+{{- $name := include "voiceai.fullname" (dict "root" . "component" $c) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" $c) | nindent 4 }}
+spec:
+  {{- if not $v.hpa.enabled }}
+  replicas: {{ $v.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ $v.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ $v.rollingUpdate.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmaps.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ $v.terminationGracePeriodSeconds }}
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" . "uid" 10001) | nindent 8 }}
+      {{- include "voiceai.topologySpread" (dict "root" . "component" $c) | nindent 6 }}
+      {{- include "voiceai.scheduling" $v | nindent 6 }}
+      containers:
+        - name: {{ $c }}
+          image: {{ include "voiceai.image" (dict "root" . "image" "backend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          # Exec form: tini (the image entrypoint) forwards SIGTERM straight to uvicorn.
+          args:
+            - uvicorn
+            - app.main:app
+            - --host=0.0.0.0
+            - --port=8000
+            - --workers={{ $v.webConcurrency }}
+            - --timeout-keep-alive=75
+            - --timeout-graceful-shutdown={{ $v.gracefulShutdownSeconds }}
+            - --proxy-headers
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "voiceai.name" . }}-config
+            - secretRef:
+                name: {{ $name }}
+          env:
+            {{- include "voiceai.identityEnv" . | nindent 12 }}
+            - name: FORWARDED_ALLOW_IPS
+              value: {{ $v.forwardedAllowIps | quote }}
+            - name: DB_POOL_SIZE
+              value: {{ $v.db.poolSize | quote }}
+            - name: DB_MAX_OVERFLOW
+              value: {{ $v.db.maxOverflow | quote }}
+            {{- include "voiceai.extraEnv" $v.extraEnv | nindent 12 }}
+          # Started = the process answers; it is not ready before database, Redis and the pub/sub relay are.
+          startupProbe:
+            httpGet: {path: /api/health/live, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Liveness never depends on Postgres or Redis: an outage makes pods unready, it does not restart them.
+          livenessProbe:
+            httpGet: {path: /api/health/live, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ $v.preStopSleepSeconds }}
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "voiceai.scratchMounts" . | nindent 12 }}
+      volumes:
+        {{- include "voiceai.scratchVolumes" . | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+  annotations:
+    # ALB target group health check (IP targets): the readiness endpoint.
+    alb.ingress.kubernetes.io/healthcheck-path: /api/health
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "10"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "3"
+    alb.ingress.kubernetes.io/target-group-attributes: >-
+      deregistration_delay.timeout_seconds={{ .Values.ingress.deregistrationDelaySeconds }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+{{- if $v.hpa.enabled }}
+---
+# The HPA owns spec.replicas (the Deployment omits it), so Argo CD never resets the scaled replica count.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $name }}
+  minReplicas: {{ $v.hpa.minReplicas }}
+  maxReplicas: {{ $v.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $v.hpa.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120
+{{- end }}
+{{- if $v.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+spec:
+  maxUnavailable: {{ $v.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+{{- end }}

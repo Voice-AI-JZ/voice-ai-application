@@ -44,7 +44,7 @@ def call_id_from_room(room_name: str | None) -> uuid.UUID | None:
     if not room_name or not room_name.startswith(ROOM_PREFIX):
         return None
     try:
-        return uuid.UUID(room_name[len(ROOM_PREFIX):])
+        return uuid.UUID(room_name[len(ROOM_PREFIX) :])
     except ValueError:
         return None
 

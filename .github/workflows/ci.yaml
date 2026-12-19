@@ -1,0 +1,225 @@
+# Continuous integration of the application repository. Runs on pull requests, on main, and as the first stage of the
+# release workflow (workflow_call), so the exact merged commit is validated before any image is published.
+# Everything is deterministic and offline: disposable Postgres/Redis (docker compose), a local LiveKit dev server,
+# an S3 emulator (moto) and mocked LLM/embeddings. No cloud credentials exist in this workflow; live provider tests
+# (pytest -m live / livekit / s3live) are run by hand (docs/aws/ci-cd.md).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'workflow_call' && 'release' || github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.11.28"
+  NODE_VERSION: "22.24.0"
+  HELM_VERSION: v4.1.3
+  # Tests must never read a developer's secrets file or reach real providers.
+  SECRETS_FILE: /dev/null
+  LIVEKIT_URL: ws://127.0.0.1:7880
+  LIVEKIT_API_KEY: devkey
+  LIVEKIT_API_SECRET: secret
+
+jobs:
+  backend:
+    name: backend lint + tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: disposable Postgres (pgvector 16) and Redis
+        run: docker compose up -d --wait postgres redis
+      - name: dependencies (exactly uv.lock)
+        working-directory: backend
+        run: uv sync --frozen
+      - name: ruff lint and format check
+        working-directory: backend
+        run: |
+          uv run ruff check app tests
+          uv run ruff format --check app tests
+      - name: unit, API and integration tests (LLM, embeddings and S3 mocked)
+        working-directory: backend
+        run: uv run pytest -q -p no:cacheprovider
+
+  frontend:
+    name: frontend typecheck + tests + build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: Playwright end-to-end
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # S3 emulator (moto server) instead of a real bucket.
+      S3_ENDPOINT_URL: http://127.0.0.1:9000
+      S3_BUCKET_NAME: voiceai-ci
+      AWS_ACCESS_KEY_ID: ci
+      AWS_SECRET_ACCESS_KEY: ci
+      AWS_REGION: eu-central-1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Postgres, Redis, LiveKit dev server, S3 emulator
+        run: |
+          docker compose up -d --wait postgres redis
+          docker run -d --name livekit --network host \
+            livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c \
+            --dev --bind 0.0.0.0
+          uvx --from 'moto[server]==5.2.5' moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
+          for _ in $(seq 1 30); do curl -sf http://127.0.0.1:9000 >/dev/null && break; sleep 1; done
+          uv run --directory backend python -c "import boto3; boto3.client('s3', endpoint_url='http://127.0.0.1:9000', region_name='eu-central-1').create_bucket(Bucket='voiceai-ci', CreateBucketConfiguration={'LocationConstraint': 'eu-central-1'})"
+      - name: backend stack (2× FastAPI, dispatcher, Celery; e2e database reset and seeded)
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          nohup uv run python -m app.scripts.devstack --e2e > ../devstack.log 2>&1 &
+          ../scripts/wait-stack.sh 120
+      - name: Playwright
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: logs on failure
+        if: failure()
+        run: tail -n 200 devstack.log moto.log; docker logs livekit 2>&1 | tail -n 50
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  deploy-config:
+    name: Helm chart, workflows, scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: tools (pinned, checksum-verified)
+        run: |
+          set -euo pipefail
+          pip install --disable-pip-version-check checkov==3.4.15
+          curl -fsSL -o kc.tgz https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
+          echo "c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3  kc.tgz" | sha256sum --check
+          curl -fsSL -o al.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  al.tgz" | sha256sum --check
+          tar -xzf kc.tgz kubeconform && tar -xzf al.tgz actionlint && sudo install kubeconform actionlint /usr/local/bin/ && rm -f kc.tgz al.tgz kubeconform actionlint
+      - name: helm lint, render, kubeconform and checkov for dev, qa, staging, production
+        run: bash deploy/scripts/validate-chart.sh
+      # The GitOps tooling (releasectl, verification) is tested in the GitOps repositories' own validate workflows.
+      - name: chart invariants
+        run: uv run --directory backend pytest -q -p no:cacheprovider ../deploy/helm/voiceai/tests
+      - name: actionlint and shellcheck
+        run: |
+          actionlint .github/workflows/*.yaml
+          shellcheck scripts/*.sh deploy/scripts/*.sh
+
+  security:
+    name: images build + vulnerability, secret and config scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          load: true
+          push: false
+          tags: voiceai-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: frontend
+          load: true
+          push: false
+          tags: voiceai-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+      - name: dependencies, secrets and IaC/Dockerfile misconfiguration (repository)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-dirs: backend/.venv,frontend/node_modules
+          trivyignores: .trivyignore
+          version: v0.77.0
+      - name: backend image (fixable CRITICAL vulnerabilities fail the build)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: voiceai-backend:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+          version: v0.77.0
+      - name: frontend image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: voiceai-frontend:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+          version: v0.77.0

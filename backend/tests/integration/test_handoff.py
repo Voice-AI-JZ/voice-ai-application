@@ -85,18 +85,26 @@ async def test_decline_then_next_then_failed_notice(env) -> None:
     async with Capture(env["redis"], vs) as cap:
         first = await request(env, call_id, "de")
         first_name = name_of(env, first["receptionist_id"])
-        r = await env["client"].post(f"/api/calls/{call_id}/decline", json={"handoff_id": first["handoff_id"]},
-                                     headers=auth(env["ids"][first_name][1]))
+        r = await env["client"].post(
+            f"/api/calls/{call_id}/decline",
+            json={"handoff_id": first["handoff_id"]},
+            headers=auth(env["ids"][first_name][1]),
+        )
         assert r.json() == {"declined": True}
-        offers = await cap.wait_for(lambda: len(cap.api_payloads("handoff.offered")) == 2 and cap.api_payloads("handoff.offered"))
+        offers = await cap.wait_for(
+            lambda: len(cap.api_payloads("handoff.offered")) == 2 and cap.api_payloads("handoff.offered")
+        )
         second_id = (await env["redis"].hgetall(call_key(call_id)))["receptionist_id"]
         assert name_of(env, second_id) != first_name
         assert not await env["redis"].exists(busy_key(first["receptionist_id"]))  # first one released
         assert cap.api_payloads("handoff.cancelled")[0]["reason"] == "declined"
 
         second_name = name_of(env, second_id)
-        await env["client"].post(f"/api/calls/{call_id}/decline", json={"handoff_id": offers[1]["handoff_id"]},
-                                 headers=auth(env["ids"][second_name][1]))
+        await env["client"].post(
+            f"/api/calls/{call_id}/decline",
+            json={"handoff_id": offers[1]["handoff_id"]},
+            headers=auth(env["ids"][second_name][1]),
+        )
         failed = await cap.wait_for(lambda: cap.voice_events("handoff.failed"))
         assert failed[0]["call_id"] == call_id
     live = await env["redis"].hgetall(call_key(call_id))
@@ -129,10 +137,16 @@ async def test_full_acknowledged_handoff_and_completion(env) -> None:
         offer = await request(env, call_id, "hi")
         handoff_id = offer["handoff_id"]
 
-        assert (await client.post(f"/api/calls/{call_id}/accept", json={"handoff_id": "wrong"}, headers=auth(token))).status_code == 409
+        assert (
+            await client.post(f"/api/calls/{call_id}/accept", json={"handoff_id": "wrong"}, headers=auth(token))
+        ).status_code == 409
         other = env["ids"]["anna"][1]
-        assert (await client.post(f"/api/calls/{call_id}/accept", json={"handoff_id": handoff_id}, headers=auth(other))).status_code == 409
-        accepted = await client.post(f"/api/calls/{call_id}/accept", json={"handoff_id": handoff_id}, headers=auth(token))
+        assert (
+            await client.post(f"/api/calls/{call_id}/accept", json={"handoff_id": handoff_id}, headers=auth(other))
+        ).status_code == 409
+        accepted = await client.post(
+            f"/api/calls/{call_id}/accept", json={"handoff_id": handoff_id}, headers=auth(token)
+        )
         assert accepted.status_code == 200
         body = accepted.json()
         assert body["roomName"] == f"call-{call_id}" and body["participantToken"]
@@ -155,11 +169,15 @@ async def test_full_acknowledged_handoff_and_completion(env) -> None:
         assert cap.api_payloads("call.human_active") == []  # not before the AI confirms it stopped
 
         stopped_url = f"/internal/calls/{call_id}/ai-stopped"
-        wrong = await client.post(stopped_url, json={"voice_session_id": "other", "handoff_id": handoff_id}, headers=INTERNAL)
+        wrong = await client.post(
+            stopped_url, json={"voice_session_id": "other", "handoff_id": handoff_id}, headers=INTERNAL
+        )
         assert wrong.status_code == 409
         ok = await client.post(stopped_url, json={"voice_session_id": vs, "handoff_id": handoff_id}, headers=INTERNAL)
         assert ok.status_code == 200
-        again = await client.post(stopped_url, json={"voice_session_id": vs, "handoff_id": handoff_id}, headers=INTERNAL)
+        again = await client.post(
+            stopped_url, json={"voice_session_id": vs, "handoff_id": handoff_id}, headers=INTERNAL
+        )
         assert again.status_code == 200
         await cap.wait_for(lambda: cap.api_payloads("call.human_active"))
 
@@ -179,11 +197,21 @@ async def test_full_acknowledged_handoff_and_completion(env) -> None:
     engine = sync_engine()
     with Session(engine) as session:
         call = session.get(Call, uuid.UUID(call_id))
-        events = session.scalars(sa.select(CallEvent.type).where(CallEvent.call_id == call.id).order_by(CallEvent.created_at)).all()
+        events = session.scalars(
+            sa.select(CallEvent.type).where(CallEvent.call_id == call.id).order_by(CallEvent.created_at)
+        ).all()
     engine.dispose()
     assert call.status == "ended" and call.human_connected_at is not None and str(call.assigned_receptionist_id) == rid
-    for expected in ("started", "ai_connected", "handoff_requested", "handoff_offered", "handoff_accepted",
-                     "receptionist_joined", "human_active", "ended"):
+    for expected in (
+        "started",
+        "ai_connected",
+        "handoff_requested",
+        "handoff_offered",
+        "handoff_accepted",
+        "receptionist_joined",
+        "human_active",
+        "ended",
+    ):
         assert expected in events, events
 
     # released: Ravi can be offered the next call
@@ -193,16 +221,21 @@ async def test_full_acknowledged_handoff_and_completion(env) -> None:
 async def test_customer_hangup_during_offer_releases_receptionist(env) -> None:
     await online(env, "ravi")
     client = env["client"]
-    r = await client.post("/api/calls/start", json={"customerPhoneNumber": "+494066969103",
-                                                    "businessPhoneNumber": "+493023125100"})
+    r = await client.post(
+        "/api/calls/start", json={"customerPhoneNumber": "+494066969103", "businessPhoneNumber": "+493023125100"}
+    )
     started = r.json()
     vs = uuid.uuid4().hex
-    await client.post(f"/internal/calls/{started['callId']}/worker-ready", json={"voice_session_id": vs}, headers=INTERNAL)
+    await client.post(
+        f"/internal/calls/{started['callId']}/worker-ready", json={"voice_session_id": vs}, headers=INTERNAL
+    )
     async with Capture(env["redis"], vs) as cap:
         await request(env, started["callId"], "hi")
         current = (await client.get("/api/receptionist/current-call", headers=auth(env["ids"]["ravi"][1]))).json()
         assert current["offer"]["call_id"] == started["callId"]
-        await client.post(f"/api/calls/{started['callId']}/hangup", headers={"X-Call-Token": started["customerAccessToken"]})
+        await client.post(
+            f"/api/calls/{started['callId']}/hangup", headers={"X-Call-Token": started["customerAccessToken"]}
+        )
         await cap.wait_for(lambda: cap.api_payloads("call.ended"))
     assert not await env["redis"].exists(busy_key(env["ids"]["ravi"][0]))
     assert await env["redis"].zcard("handoff:deadlines") == 0
@@ -214,8 +247,9 @@ async def test_voice_session_stops_via_reconciliation_when_ready_message_is_lost
     )
     await online(env, "ravi")
     client = env["client"]
-    r = await client.post("/api/calls/start", json={"customerPhoneNumber": "+494066969103",
-                                                    "businessPhoneNumber": "+493023125100"})
+    r = await client.post(
+        "/api/calls/start", json={"customerPhoneNumber": "+494066969103", "businessPhoneNumber": "+493023125100"}
+    )
     call_id = r.json()["callId"]
     vs = uuid.uuid4().hex
     api = InternalApi("http://testserver", "test-internal-token", transport=httpx.ASGITransport(app=app))
@@ -230,10 +264,16 @@ async def test_voice_session_stops_via_reconciliation_when_ready_message_is_lost
         return None
 
     registered = asyncio.Event()
-    control = asyncio.create_task(run_call_control(
-        env["redis"], api, call_id, vs, ControlCallbacks(hand_over=hand_over, handoff_failed=noop, call_ended=noop),
-        registered=registered,
-    ))
+    control = asyncio.create_task(
+        run_call_control(
+            env["redis"],
+            api,
+            call_id,
+            vs,
+            ControlCallbacks(hand_over=hand_over, handoff_failed=noop, call_ended=noop),
+            registered=registered,
+        )
+    )
     await asyncio.wait_for(registered.wait(), 5)
     app.state.drop_ready_publish = True  # simulate the receptionist.ready pub/sub message being lost
     try:
@@ -241,8 +281,9 @@ async def test_voice_session_stops_via_reconciliation_when_ready_message_is_lost
         token = env["ids"]["ravi"][1]
         await client.post(f"/api/calls/{call_id}/accept", json={"handoff_id": offer["handoff_id"]}, headers=auth(token))
         env["rooms"].participants[f"call-{call_id}"] = {f"receptionist-{env['ids']['ravi'][0]}"}
-        await client.post(f"/api/calls/{call_id}/receptionist-ready", json={"handoff_id": offer["handoff_id"]},
-                          headers=auth(token))
+        await client.post(
+            f"/api/calls/{call_id}/receptionist-ready", json={"handoff_id": offer["handoff_id"]}, headers=auth(token)
+        )
         timings["ready"] = time.monotonic()
         assert await asyncio.wait_for(control, timeout=5) == "handed_off"
     finally:

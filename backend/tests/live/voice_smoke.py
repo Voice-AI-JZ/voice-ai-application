@@ -55,7 +55,9 @@ async def main(api: str, db_url: str) -> int:
     for row in rows:
         print("  db:", row)
     agent_rows = [r for r in rows if r[1] == "agent"]
-    ok = len(agent_rows) >= 2 and any("appointment" in r[2].lower() for r in rows if r[1] == "customer")  # greeting + reply
+    ok = len(agent_rows) >= 2 and any(
+        "appointment" in r[2].lower() for r in rows if r[1] == "customer"
+    )  # greeting + reply
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 

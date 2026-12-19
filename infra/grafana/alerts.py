@@ -81,7 +81,8 @@ def rules(env: str = "production") -> list[Rule]:
             "{{ $labels.job }} has sent no telemetry for 5 minutes",
             "The service is stopped, crash-looping or cannot reach Alloy. All four at once: Alloy or the connection to "
             "Grafana Cloud is the problem. api down = no calls or logins; voice down = callers hear ringing; dispatcher "
-            "or ingestion down = uploads stay unprocessed. Check the Railway deployment and logs of that service.",
+            "or ingestion down = uploads stay unprocessed. Check that workload in Argo CD and its pod logs "
+            "(kubectl -n <env> logs deploy/voiceai-<service>).",
             pending="2m",
         ),
         Rule(

@@ -214,13 +214,20 @@ async def book_slot(
 ) -> SlotView:
     """Span and outcome counter around the booking; customer details never become attributes."""
     attributes = {
-        "business_id": str(business.id), "slot_id": str(slot_id), "booking.by": booked_by_type.value,
+        "business_id": str(business.id),
+        "slot_id": str(slot_id),
+        "booking.by": booked_by_type.value,
         **({"call_id": str(call_id)} if call_id else {}),
     }
     with _recorded("book", booked_by_type.value, attributes):
         return await _book_slot(
-            session, business, slot_id, customer,
-            booked_by_type=booked_by_type, booked_by_user_id=booked_by_user_id, call_id=call_id,
+            session,
+            business,
+            slot_id,
+            customer,
+            booked_by_type=booked_by_type,
+            booked_by_user_id=booked_by_user_id,
+            call_id=call_id,
         )
 
 
@@ -297,9 +304,7 @@ async def _book_slot(
 async def cancel_booking(
     session: AsyncSession, business_id: uuid.UUID, slot_id: uuid.UUID, cancelled_by: uuid.UUID | None
 ) -> None:
-    with _recorded(
-        "cancel", BookedBy.receptionist.value, {"business_id": str(business_id), "slot_id": str(slot_id)}
-    ):
+    with _recorded("cancel", BookedBy.receptionist.value, {"business_id": str(business_id), "slot_id": str(slot_id)}):
         slot = await _get_slot(session, business_id, slot_id, lock=True)
         booking = await _active_booking(session, slot.id)
         if booking is None:

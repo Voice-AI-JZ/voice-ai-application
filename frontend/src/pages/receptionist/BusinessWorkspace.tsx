@@ -39,6 +39,7 @@ export function BusinessWorkspace({ children, bookingDefaults, callId }: Props) 
   useRealtimeEvent("slot.updated", (event) => {
     if (event.business_id === businessId) void reloadSlots();
   });
+  useRealtimeEvent("connection.resumed", () => void reloadSlots().catch(() => {}));
 
   async function book(values: BookingFormValues) {
     if (!toBook || !businessId) return;

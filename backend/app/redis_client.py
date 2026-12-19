@@ -34,9 +34,7 @@ def _common() -> dict[str, Any]:
 
 
 def make_async_redis(url: str) -> aioredis.Redis:
-    return aioredis.Redis.from_url(
-        url, retry=AsyncRetry(ExponentialBackoff(cap=1.0, base=0.1), RETRIES), **_common()
-    )
+    return aioredis.Redis.from_url(url, retry=AsyncRetry(ExponentialBackoff(cap=1.0, base=0.1), RETRIES), **_common())
 
 
 def make_sync_redis(url: str) -> redis.Redis:

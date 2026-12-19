@@ -5,10 +5,52 @@ needed, hands the live call to a human receptionist who speaks the caller's lang
 so far. Calls are simulated from the browser (real German numbers need address verification), but the voice path is
 real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-5-nano → ElevenLabs).
 
-- Architecture, flows, decisions: [docs/plan/00-overview.md](docs/plan/00-overview.md)
-- Feature specs + frozen acceptance criteria: [docs/features/](docs/features/)
-- Verification evidence per feature: [docs/verification/](docs/verification/) (live multilingual run: [F13-run.md](docs/verification/F13-run.md))
-- Deployment (Neon · Railway · Vercel): [docs/deployment.md](docs/deployment.md)
+It runs cloud-native on AWS: a non-production account (dev, qa, staging) and a production account, each with a
+private EKS cluster provisioned by Terraform. Images are built once and promoted by digest, Argo CD deploys from GitOps
+repositories, and GitHub Actions authenticates to AWS with OIDC (no access keys anywhere).
+
+## Repositories
+The system is four repositories. Locally they sit side by side in one folder:
+```
+Voice-AI/
+├── voice-ai-app/               this repository: backend, frontend, Dockerfiles, Helm chart, CI and release, docs
+├── voice-ai-infrastructure/    Terraform for both AWS accounts, operator scripts, plan/apply workflows
+├── voice-ai-gitops-nonprod/    desired state of dev, qa and staging (Argo CD on the non-prod cluster)
+└── voice-ai-gitops-prod/       desired state of production (Argo CD on the production cluster)
+```
+
+| Repository | Owns | Changed by |
+|---|---|---|
+| [voice-ai-app](https://github.com/jiteshzope/voice-ai-app) | application code, the Helm chart, `ci.yaml` and `release.yaml`, the documentation | pull requests with required CI checks |
+| [voice-ai-infrastructure](https://github.com/jiteshzope/voice-ai-infrastructure) | VPCs, EKS, ECR, RDS, ElastiCache, S3, Secrets Manager, IAM and OIDC roles, Argo CD installation | `terraform-deploy`: a reviewed plan, then an approved apply |
+| [voice-ai-gitops-nonprod](https://github.com/jiteshzope/voice-ai-gitops-nonprod) | release records and per-environment values for dev, qa, staging | the release workflow (dev), promotion pull requests (qa, staging) |
+| [voice-ai-gitops-prod](https://github.com/jiteshzope/voice-ai-gitops-prod) | release records and values for production | an approved production promotion, merged as a reviewed pull request |
+
+Production has its own GitOps repository so that no non-production credential (the build workflow, the GitOps bot,
+the non-prod Argo CD) can change what runs in production.
+
+## From a pull request to production
+```mermaid
+flowchart LR
+  PR[pull request] --> CI[CI: lint, tests, e2e,<br/>chart checks, Trivy]
+  CI --> REL[release on main:<br/>build once, push to<br/>non-prod ECR]
+  REL --> DEV[GitOps commit → Argo CD<br/>dev: migrate, roll out,<br/>smoke test]
+  DEV --> QA[promote → qa]
+  QA --> STG[promote → staging]
+  STG --> PRD[promote-production:<br/>approval, copy images by<br/>digest, reviewed PR]
+  PRD --> PROD[Argo CD → production]
+```
+A promotion accepts only a release that is verified in the previous environment: Argo CD marks the GitOps commit
+that deployed it once the sync, the PreSync database migration and the PostSync smoke test succeeded.
+
+## Documentation
+| Topic | Where |
+|---|---|
+| Set everything up on AWS, run dev → production, tear it down again | [docs/aws/setup-guide.md](docs/aws/setup-guide.md) |
+| AWS architecture, decisions, operations, runbooks | [docs/aws/](docs/aws/README.md) |
+| Application architecture, flows, decisions | [docs/plan/00-overview.md](docs/plan/00-overview.md) |
+| Feature specs and frozen acceptance criteria | [docs/features/](docs/features/) |
+| Verification evidence | [docs/verification/](docs/verification/) (live multilingual run: [F13-run.md](docs/verification/F13-run.md)) |
 
 ## What's inside
 | Area | Highlights |
@@ -19,9 +61,9 @@ real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-5-nano → ElevenLa
 | Resilience | Every waiting state has a Redis deadline (offer, join, AI stop, rejoin grace); LiveKit webhooks end or re-route calls when a caller, receptionist or the agent drops out; a reaper closes stale calls; the voice job shuts down cleanly on startup failure, supersession or lost supervision |
 | Knowledge | Upload → S3 → transactional outbox → Celery → heading-aware chunks → pgvector + full-text → hybrid retrieval (RRF) with cited answers |
 | Realtime | WebSockets with one-time tickets, per-process socket registries, Redis presence + pub/sub routing |
-| Observability | OpenTelemetry in every Python process: one trace per document (upload → outbox → Celery → ingestion stages) and per call (API ↔ voice worker, STT/LLM/TTS spans), domain metrics (handoff time-to-human, reply latency, outbox/queue lag, tool errors), logs with trace ids; `grafana/otel-lgtm` locally, Grafana Alloy (volume-backed queue) → Grafana Cloud on Railway; three provisioned dashboards |
+| Observability | OpenTelemetry in every Python process: one trace per document (upload → outbox → Celery → ingestion stages) and per call (API ↔ voice worker, STT/LLM/TTS spans), domain metrics (handoff time-to-human, reply latency, outbox/queue lag, tool errors), logs with trace ids; `grafana/otel-lgtm` locally, Grafana Alloy per environment on EKS (EBS-backed queue) → Grafana Cloud; three provisioned dashboards |
 
-## Demo accounts (seeded)
+## Demo accounts (seeded locally and in dev and qa; never in staging or production)
 | Role | Email | Password |
 |---|---|---|
 | Admin | `admin@egroup.demo` | `Admin@12345` |
@@ -54,7 +96,7 @@ models with that fresh database. To see cross-process routing through a load bal
 Telemetry: when the `observability` container answers on 4318, `devstack` points every process at it and Grafana
 shows the *Voice AI* folder (Calls & handoff · Knowledge ingestion · Service health; `infra/grafana`). Without the
 container, telemetry is off. Design and acceptance criteria: [docs/plan/telemetry.md](docs/plan/telemetry.md);
-production wiring (Alloy on Railway → Grafana Cloud): [docs/deployment.md §1.5](docs/deployment.md).
+production wiring (Alloy on EKS → Grafana Cloud): [docs/aws/observability.md](docs/aws/observability.md).
 
 ## Tests
 ```bash

@@ -47,8 +47,10 @@ class RecordingTools(ReceptionistTools):
 
     async def search_knowledge_base(self, query: str) -> str:
         self.calls.append(("search_knowledge_base", {"query": query}))
-        return ("Relevant passages from the business documents (answer only from these):\n"
-                "[1] Die Anfahrtspauschale im Notdienst beträgt 89 EUR werktags und 129 EUR nachts und am Wochenende.")
+        return (
+            "Relevant passages from the business documents (answer only from these):\n"
+            "[1] Die Anfahrtspauschale im Notdienst beträgt 89 EUR werktags und 129 EUR nachts und am Wochenende."
+        )
 
     async def request_human_handoff(self, reason, preferred_language=None, customer_concern=None) -> str:
         self.calls.append(("request_human_handoff", {"preferred_language": preferred_language}))
@@ -57,8 +59,9 @@ class RecordingTools(ReceptionistTools):
 
 def _llm():
     s = get_settings()
-    return openai.LLM(model=s.voice_llm_model, api_key=s.secret("openai_api_key"),
-                      reasoning_effort=s.voice_llm_reasoning_effort)
+    return openai.LLM(
+        model=s.voice_llm_model, api_key=s.secret("openai_api_key"), reasoning_effort=s.voice_llm_reasoning_effort
+    )
 
 
 async def _session(tools: RecordingTools):

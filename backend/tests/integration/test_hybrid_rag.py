@@ -31,7 +31,9 @@ async def _ingest(client, token: str, filename: str, text: str) -> str:
         version_id = session.scalar(
             sa.select(DocumentVersion.id).where(DocumentVersion.document_id == uuid.UUID(r.json()["id"]))
         )
-    deps = IngestionDeps(engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(), publish=lambda *_: None)
+    deps = IngestionDeps(
+        engine=engine, storage=S3Storage(get_settings()), embedder=MockEmbedder(), publish=lambda *_: None
+    )
     assert run_ingestion(str(version_id), deps) == "ready"
     engine.dispose()
     return r.json()["id"]
@@ -72,15 +74,23 @@ async def test_labelled_questions_top3(app, corpus) -> None:
     hits = []
     async with app.state.sessionmaker() as session:
         for question, expected in LABELLED_QUESTIONS:
-            result = await search(session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), question, top_k=3)
+            result = await search(
+                session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), question, top_k=3
+            )
             hits.append(any(expected in (p.heading or "") for p in result.passages))
     assert sum(hits) >= 9, list(zip([q for q, _ in LABELLED_QUESTIONS], hits, strict=True))
 
 
 async def test_results_scoped_to_business(app, corpus) -> None:
     async with app.state.sessionmaker() as session:
-        result = await search(session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]),
-                              "emergency call-out fee boiler service warranty", top_k=10)
+        result = await search(
+            session,
+            MockEmbedder(),
+            MockLLM(),
+            uuid.UUID(corpus["business_id"]),
+            "emergency call-out fee boiler service warranty",
+            top_k=10,
+        )
     assert result.passages
     assert all(p.filename != "other-company.md" for p in result.passages)
 
@@ -99,26 +109,48 @@ async def test_inactive_versions_and_other_models_excluded(app, corpus) -> None:
         doc = Document(business_id=uuid.UUID(corpus["business_id"]), filename="draft.md", content_type="text/markdown")
         session.add(doc)
         session.flush()
-        version = DocumentVersion(document_id=doc.id, version=1, s3_key="x", size_bytes=1, sha256="0" * 64,
-                                  status=DocumentStatus.processing)
+        version = DocumentVersion(
+            document_id=doc.id, version=1, s3_key="x", size_bytes=1, sha256="0" * 64, status=DocumentStatus.processing
+        )
         session.add(version)
         session.flush()
         vec = MockEmbedder().embed_texts(["secret draft price list zebra"])[0]
-        session.add(DocumentChunk(document_version_id=version.id, document_id=doc.id,
-                                  business_id=uuid.UUID(corpus["business_id"]), chunk_index=0, content="secret draft price list zebra",
-                                  token_count=5, embedding=vec, embedding_model="mock-hash-embedding-v1"))
+        session.add(
+            DocumentChunk(
+                document_version_id=version.id,
+                document_id=doc.id,
+                business_id=uuid.UUID(corpus["business_id"]),
+                chunk_index=0,
+                content="secret draft price list zebra",
+                token_count=5,
+                embedding=vec,
+                embedding_model="mock-hash-embedding-v1",
+            )
+        )
         # a ready+active document but embedded with a different model
-        doc2 = Document(business_id=uuid.UUID(corpus["business_id"]), filename="old-model.md", content_type="text/markdown")
+        doc2 = Document(
+            business_id=uuid.UUID(corpus["business_id"]), filename="old-model.md", content_type="text/markdown"
+        )
         session.add(doc2)
         session.flush()
-        v2 = DocumentVersion(document_id=doc2.id, version=1, s3_key="y", size_bytes=1, sha256="0" * 64,
-                             status=DocumentStatus.ready)
+        v2 = DocumentVersion(
+            document_id=doc2.id, version=1, s3_key="y", size_bytes=1, sha256="0" * 64, status=DocumentStatus.ready
+        )
         session.add(v2)
         session.flush()
         doc2.active_version_id = v2.id
-        session.add(DocumentChunk(document_version_id=v2.id, document_id=doc2.id, business_id=uuid.UUID(corpus["business_id"]),
-                                  chunk_index=0, content="zebra crossing", token_count=2, embedding=vec,
-                                  embedding_model="some-other-model"))
+        session.add(
+            DocumentChunk(
+                document_version_id=v2.id,
+                document_id=doc2.id,
+                business_id=uuid.UUID(corpus["business_id"]),
+                chunk_index=0,
+                content="zebra crossing",
+                token_count=2,
+                embedding=vec,
+                embedding_model="some-other-model",
+            )
+        )
     engine.dispose()
     async with app.state.sessionmaker() as session:
         result = await search(session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), "zebra", top_k=10)
@@ -127,10 +159,17 @@ async def test_inactive_versions_and_other_models_excluded(app, corpus) -> None:
 
 async def test_answer_with_citation_and_not_found(app, corpus) -> None:
     async with app.state.sessionmaker() as session:
-        found = await search(session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]),
-                             "How much does a boiler service cost?", answer=True)
-        missing = await search(session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]),
-                               "Do you sell used cars?", answer=True)
+        found = await search(
+            session,
+            MockEmbedder(),
+            MockLLM(),
+            uuid.UUID(corpus["business_id"]),
+            "How much does a boiler service cost?",
+            answer=True,
+        )
+        missing = await search(
+            session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), "Do you sell used cars?", answer=True
+        )
     assert "149 EUR" in found.answer
     assert "[1]" in found.answer or "[2]" in found.answer or "[3]" in found.answer
     assert missing.answer == NOT_FOUND_ANSWER
@@ -140,25 +179,36 @@ async def test_search_endpoints_authorization(client_module, corpus) -> None:
     client = client_module
     business_id = seeded_business_id()
     anna = await login(client, "receptionist")
-    r = await client.post(f"/api/receptionist/businesses/{business_id}/knowledge/search",
-                          json={"query": "emergency fee", "answer": True}, headers=auth(anna))
+    r = await client.post(
+        f"/api/receptionist/businesses/{business_id}/knowledge/search",
+        json={"query": "emergency fee", "answer": True},
+        headers=auth(anna),
+    )
     assert r.status_code == 200, r.text
     assert "passages" in r.json()
 
     outsider = create_receptionist(["en"])
     token = await login_as(client, outsider["email"], outsider["password"], "receptionist")
-    r = await client.post(f"/api/receptionist/businesses/{business_id}/knowledge/search",
-                          json={"query": "emergency fee"}, headers=auth(token))
+    r = await client.post(
+        f"/api/receptionist/businesses/{business_id}/knowledge/search",
+        json={"query": "emergency fee"},
+        headers=auth(token),
+    )
     assert r.status_code == 403
 
-    r = await client.post("/api/business/knowledge/search", json={"query": "boiler service"}, headers=auth(corpus["token"]))
+    r = await client.post(
+        "/api/business/knowledge/search", json={"query": "boiler service"}, headers=auth(corpus["token"])
+    )
     assert r.status_code == 200
     assert all(p["filename"] != "other-company.md" for p in r.json()["passages"])
 
     r = await client.post(f"/internal/businesses/{corpus['business_id']}/knowledge/search", json={"query": "boiler"})
     assert r.status_code == 401
-    r = await client.post(f"/internal/businesses/{corpus['business_id']}/knowledge/search", json={"query": "boiler"},
-                          headers={"X-Internal-Token": "test-internal-token"})
+    r = await client.post(
+        f"/internal/businesses/{corpus['business_id']}/knowledge/search",
+        json={"query": "boiler"},
+        headers={"X-Internal-Token": "test-internal-token"},
+    )
     assert r.status_code == 200
 
     r = await client.post("/api/business/knowledge/search", json={"query": "x"}, headers=auth(corpus["token"]))
@@ -191,10 +241,14 @@ async def test_keyword_search_runs_while_the_embedding_is_fetched(app, corpus, m
     question = "How much is the emergency call-out fee?"
     async with app.state.sessionmaker() as session:
         started = time.monotonic()
-        concurrent = await search(session, SlowEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), question, top_k=3)
+        concurrent = await search(
+            session, SlowEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), question, top_k=3
+        )
         elapsed = time.monotonic() - started
     assert marks["keyword_started"] < marks["embedded"]
     assert elapsed < 0.4 + 1.0  # not embed + keyword + vector in sequence on a slow machine, just a sanity bound
     async with app.state.sessionmaker() as session:
-        sequential = await search(session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), question, top_k=3)
+        sequential = await search(
+            session, MockEmbedder(), MockLLM(), uuid.UUID(corpus["business_id"]), question, top_k=3
+        )
     assert [p.chunk_id for p in concurrent.passages] == [p.chunk_id for p in sequential.passages]

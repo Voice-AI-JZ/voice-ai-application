@@ -79,8 +79,15 @@ def build_processes(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
                 (
                     "ingestion",
                     _python(
-                        "-m", "celery", "-A", "app.workers.celery_app", "worker", "-Q", "ingestion",
-                        "--pool=solo" if os.name == "nt" else "--concurrency=2", "--loglevel=INFO",
+                        "-m",
+                        "celery",
+                        "-A",
+                        "app.workers.celery_app",
+                        "worker",
+                        "-Q",
+                        "ingestion",
+                        "--pool=solo" if os.name == "nt" else "--concurrency=2",
+                        "--loglevel=INFO",
                     ),
                 )
             )
@@ -137,8 +144,14 @@ def main() -> None:
     children: list[subprocess.Popen] = []
     for name, cmd in build_processes(args):
         proc = subprocess.Popen(
-            cmd, cwd=BACKEND_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-            encoding="utf-8", errors="replace",
+            cmd,
+            cwd=BACKEND_DIR,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         threading.Thread(target=_pump, args=(name, proc.stdout), daemon=True).start()
         children.append(proc)

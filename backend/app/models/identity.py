@@ -83,9 +83,7 @@ class ReceptionistProfile(Base):
 class ReceptionistAssignment(Base):
     __tablename__ = "receptionist_assignments"
 
-    receptionist_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
+    receptionist_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     business_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("businesses.id", ondelete="CASCADE"), primary_key=True, index=True
     )

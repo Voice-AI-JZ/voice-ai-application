@@ -20,31 +20,47 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 def test_resource_identifies_service_process_and_environment(monkeypatch) -> None:
-    monkeypatch.setenv("RAILWAY_REPLICA_ID", "replica-1")
-    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "0123456789abcdef0123")
-    monkeypatch.setenv("RAILWAY_SERVICE_NAME", "api")
-    attrs = dict(build_resource("voiceai-api", Settings(_env_file=None, app_env="production")).attributes)
+    monkeypatch.setenv("K8S_POD_NAME", "voiceai-api-7c9-x2")
+    monkeypatch.setenv("K8S_NAMESPACE", "staging")
+    monkeypatch.setenv("K8S_NODE_NAME", "ip-10-20-1-5.eu-central-1.compute.internal")
+    monkeypatch.setenv("APP_GIT_SHA", "0123456789abcdef0123")
+    settings = Settings(
+        _env_file=None, app_env="production", deployment_environment="staging", app_release="r42-0123456"
+    )
+    attrs = dict(build_resource("voiceai-api", settings).attributes)
     assert attrs["service.name"] == "voiceai-api" and attrs["service.namespace"] == "voiceai"
-    assert attrs["service.version"] == "0123456789ab"
+    assert attrs["service.version"] == "r42-0123456" and attrs["vcs.ref.head.revision"] == "0123456789abcdef0123"
     instance = attrs["service.instance.id"]
-    assert instance.startswith(f"replica-1:{os.getpid()}:")  # two uvicorn workers share a replica
-    again = build_resource("voiceai-api", Settings(_env_file=None)).attributes["service.instance.id"]
+    assert instance.startswith(f"voiceai-api-7c9-x2:{os.getpid()}:")  # several processes share one pod
+    again = build_resource("voiceai-api", settings).attributes["service.instance.id"]
     assert again != instance  # AC-A2: pids repeat after a container restart, the identity must not
-    assert attrs["deployment.environment"] == "production" and attrs["cloud.platform"] == "railway"
+    assert attrs["deployment.environment"] == "staging" and attrs["cloud.platform"] == "aws_eks"
+    assert attrs["k8s.namespace.name"] == "staging" and attrs["k8s.node.name"].startswith("ip-10-20-1-5")
+
+
+def test_resource_without_kubernetes_or_release(monkeypatch) -> None:
+    for name in ("K8S_POD_NAME", "K8S_NAMESPACE", "K8S_NODE_NAME", "APP_GIT_SHA"):
+        monkeypatch.delenv(name, raising=False)
     local = dict(build_resource("voiceai-api", Settings(_env_file=None, deployment_environment="local")).attributes)
-    assert local["deployment.environment"] == "local"
+    assert local["deployment.environment"] == "local" and "k8s.namespace.name" not in local
+    assert local["service.version"] and "vcs.ref.head.revision" not in local
 
 
 def test_otlp_headers_follow_the_env_syntax() -> None:
     assert parse_headers("Authorization=Basic%20abc,X-Scope-OrgID=1") == {
-        "Authorization": "Basic abc", "X-Scope-OrgID": "1",
+        "Authorization": "Basic abc",
+        "X-Scope-OrgID": "1",
     }
     assert parse_headers("") is None and parse_headers("garbage") is None
 
 
 def test_seconds_histograms_get_second_buckets() -> None:
     view = metric_views()[0]
-    assert view._instrument_unit == "s" and 0.005 in view._aggregation._boundaries and 1800.0 in view._aggregation._boundaries
+    assert (
+        view._instrument_unit == "s"
+        and 0.005 in view._aggregation._boundaries
+        and 1800.0 in view._aggregation._boundaries
+    )
 
 
 def test_redaction_drops_pii_and_secrets_but_keeps_ids() -> None:
@@ -138,11 +154,15 @@ print(json.dumps({
 """
     env = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
     env["SECRETS_FILE"] = str(tmp_path / "none.txt")
-    out = subprocess.run([sys.executable, "-c", code], cwd=BACKEND_DIR, env=env, capture_output=True, text=True,
-                         check=True)
+    out = subprocess.run(
+        [sys.executable, "-c", code], cwd=BACKEND_DIR, env=env, capture_output=True, text=True, check=True
+    )
     result = json.loads(out.stdout.strip().splitlines()[-1])
     assert result == {
-        "enabled": False, "service": "voiceai-api", "recording": False,
-        "tracer_provider": "ProxyTracerProvider", "meter_provider": "_ProxyMeterProvider",
+        "enabled": False,
+        "service": "voiceai-api",
+        "recording": False,
+        "tracer_provider": "ProxyTracerProvider",
+        "meter_provider": "_ProxyMeterProvider",
     }
     assert "still logs to the console" in out.stderr and "Telemetry disabled" in out.stderr

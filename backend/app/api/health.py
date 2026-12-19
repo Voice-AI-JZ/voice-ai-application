@@ -42,6 +42,13 @@ def _telemetry_state() -> str:
     return export_health.current.state()
 
 
+@router.get("/api/health/live")
+async def live() -> dict:
+    """Liveness: the process and its event loop answer. Deliberately checks no dependency: a database or Redis outage
+    must make pods unready (no traffic), never restart them (Kubernetes livenessProbe; readiness uses /api/health)."""
+    return {"status": "alive"}
+
+
 @router.get("/api/health")
 async def health(request: Request, response: Response) -> dict:
     database, redis = await asyncio.gather(_check_database(request), _check_redis(request))
@@ -55,4 +62,7 @@ async def health(request: Request, response: Response) -> dict:
         "realtime": realtime,
         "telemetry": _telemetry_state(),
         "process_id": request.app.state.process_id,
+        # Which release answered: deployment verification compares it with the release it expects, so a gate cannot
+        # pass on pods of the previous release (behind the load balancer every replica must report the new one).
+        "release": request.app.state.settings.app_release,
     }

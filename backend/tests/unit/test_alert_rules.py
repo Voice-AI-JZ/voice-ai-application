@@ -85,8 +85,11 @@ def test_the_log_rule_ignores_only_what_every_call_logs(alerts) -> None:
     assert f'!~ "{alerts.ROUTINE_ERRORS}"' in rule.expr
     line = "livekit::rtc_engine::rtc_session - publisher data channel '_reliable' closed unexpectedly"
     assert re.search(alerts.ROUTINE_ERRORS, line)
-    for real in ("livekit::signal_client - failed to connect", "Call 1: control loop failed; leaving the call",
-                 "the voice session closed on an unrecoverable error"):
+    for real in (
+        "livekit::signal_client - failed to connect",
+        "Call 1: control loop failed; leaving the call",
+        "the voice session closed on an unrecoverable error",
+    ):
         assert not re.search(alerts.ROUTINE_ERRORS, real)
 
 
@@ -111,4 +114,6 @@ def test_no_address_or_stack_is_committed() -> None:
         text = path.read_text(encoding="utf-8")
         for address in re.findall(r"[\w.+-]+@[\w-]+\.[a-z.]+", text):
             assert address.endswith(("@example.com", "@egroup.demo", "@mueller-haustechnik.demo")), (path.name, address)
-        assert "glsa_" not in text.replace("`glsa_", "") and not re.search(r"https://(?!<)[\w-]+\.grafana\.net(?!work)", text.replace("otlp-gateway-", "<otlp-gateway-")), path.name
+        assert "glsa_" not in text.replace("`glsa_", "") and not re.search(
+            r"https://(?!<)[\w-]+\.grafana\.net(?!work)", text.replace("otlp-gateway-", "<otlp-gateway-")
+        ), path.name

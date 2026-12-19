@@ -39,8 +39,13 @@ async def synthesize(text: str, voice: str = "alloy", instructions: str = "") ->
         response = await client.post(
             "https://api.openai.com/v1/audio/speech",
             headers={"Authorization": f"Bearer {_openai_key()}"},
-            json={"model": "gpt-4o-mini-tts", "voice": voice, "input": text, "response_format": "pcm",
-                  "instructions": instructions or "Speak naturally, like a caller on the phone."},
+            json={
+                "model": "gpt-4o-mini-tts",
+                "voice": voice,
+                "input": text,
+                "response_format": "pcm",
+                "instructions": instructions or "Speak naturally, like a caller on the phone.",
+            },
         )
         response.raise_for_status()
         pcm = response.content
@@ -75,8 +80,10 @@ class CallerBot:
 
     async def start(self) -> None:
         async with httpx.AsyncClient(base_url=self.api_base, timeout=30) as c:
-            r = await c.post("/api/calls/start", json={"customerPhoneNumber": self.customer_number,
-                                                       "businessPhoneNumber": self.business_number})
+            r = await c.post(
+                "/api/calls/start",
+                json={"customerPhoneNumber": self.customer_number, "businessPhoneNumber": self.business_number},
+            )
             r.raise_for_status()
             self.started = r.json()
         self.room = rtc.Room()
@@ -110,7 +117,10 @@ class CallerBot:
     def agent(self) -> rtc.RemoteParticipant | None:
         if not self.room:
             return None
-        return next((p for p in self.room.remote_participants.values() if p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_AGENT), None)
+        return next(
+            (p for p in self.room.remote_participants.values() if p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_AGENT),
+            None,
+        )
 
     def agent_state(self) -> str | None:
         agent = self.agent()
@@ -178,7 +188,8 @@ class CallerBot:
     async def hangup(self) -> None:
         if self.started:
             async with httpx.AsyncClient(base_url=self.api_base, timeout=30) as c:
-                await c.post(f"/api/calls/{self.call_id}/hangup",
-                             headers={"X-Call-Token": self.started["customerAccessToken"]})
+                await c.post(
+                    f"/api/calls/{self.call_id}/hangup", headers={"X-Call-Token": self.started["customerAccessToken"]}
+                )
         if self.room:
             await self.room.disconnect()

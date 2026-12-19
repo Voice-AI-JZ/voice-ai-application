@@ -14,14 +14,60 @@ from livekit.agents import llm
 from livekit.agents.llm import ChatChunk, ChoiceDelta, FunctionToolCall
 from livekit.agents.types import DEFAULT_API_CONNECT_OPTIONS, NOT_GIVEN, APIConnectOptions, NotGivenOr
 
-HUMAN_WORDS = ("human", "person", "agent", "receptionist", "colleague", "someone", "mensch", "mitarbeiter",
-               "kollege", "kollegin", "insaan", "aadmi", "इंसान", "व्यक्ति", "humano", "persona", "alguien")
+HUMAN_WORDS = (
+    "human",
+    "person",
+    "agent",
+    "receptionist",
+    "colleague",
+    "someone",
+    "mensch",
+    "mitarbeiter",
+    "kollege",
+    "kollegin",
+    "insaan",
+    "aadmi",
+    "इंसान",
+    "व्यक्ति",
+    "humano",
+    "persona",
+    "alguien",
+)
 APPOINTMENT_WORDS = ("appointment", "termin", "slot", "book", "cita", "reservar", "अपॉइंटमेंट")
-QUESTION_WORDS = ("price", "cost", "fee", "how much", "kostet", "preis", "gebühr", "notdienst", "warranty",
-                  "garantie", "precio", "cuánto", "emergency")
+QUESTION_WORDS = (
+    "price",
+    "cost",
+    "fee",
+    "how much",
+    "kostet",
+    "preis",
+    "gebühr",
+    "notdienst",
+    "warranty",
+    "garantie",
+    "precio",
+    "cuánto",
+    "emergency",
+)
 
-GERMAN = ("ich", "sie", "bitte", "möchte", "mit", "einem", "einen", "termin", "kostet", "sprechen", "guten", "hallo",
-          "ja", "nein", "mein", "deutsch")
+GERMAN = (
+    "ich",
+    "sie",
+    "bitte",
+    "möchte",
+    "mit",
+    "einem",
+    "einen",
+    "termin",
+    "kostet",
+    "sprechen",
+    "guten",
+    "hallo",
+    "ja",
+    "nein",
+    "mein",
+    "deutsch",
+)
 SPANISH = ("quiero", "hablar", "con", "una", "por", "favor", "persona", "hola", "necesito", "español", "sí")
 HINDI = ("mujhe", "kya", "hai", "baat", "karni", "chahiye", "namaste", "hindi", "aap")
 
@@ -84,11 +130,14 @@ def decide(chat_ctx: llm.ChatContext) -> tuple[str | None, tuple[str, dict] | No
 
     lowered = user_text.casefold()
     if any(w in lowered for w in HUMAN_WORDS):
-        intent = ("request_human_handoff", {
-            "reason": "Caller asked to speak to a person",
-            "preferred_language": language,
-            "customer_concern": f"Caller said: {user_text[:200]}",
-        })
+        intent = (
+            "request_human_handoff",
+            {
+                "reason": "Caller asked to speak to a person",
+                "preferred_language": language,
+                "customer_concern": f"Caller said: {user_text[:200]}",
+            },
+        )
     elif any(w in lowered for w in APPOINTMENT_WORDS):
         intent = ("get_next_available_slots", {})
     elif any(w in lowered for w in QUESTION_WORDS):
@@ -138,8 +187,11 @@ class _ScriptedStream(llm.LLMStream):
                     id=request_id,
                     delta=ChoiceDelta(
                         role="assistant",
-                        tool_calls=[FunctionToolCall(name=name, arguments=json.dumps(arguments),
-                                                     call_id=f"call_{uuid.uuid4().hex[:12]}")],
+                        tool_calls=[
+                            FunctionToolCall(
+                                name=name, arguments=json.dumps(arguments), call_id=f"call_{uuid.uuid4().hex[:12]}"
+                            )
+                        ],
                     ),
                 )
             )

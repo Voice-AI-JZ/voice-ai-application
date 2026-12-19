@@ -104,8 +104,10 @@ async def test_parallel_failed_logins_cannot_exceed_the_lockout(client: httpx.As
     for key in await app.state.redis.keys("loginfail:*"):
         await app.state.redis.delete(key)
     email = SEED_LOGINS["receptionist"][0]
-    attempts = [client.post("/api/auth/login", json={"email": email, "password": "wrong-pass", "role": "receptionist"})
-                for _ in range(12)]
+    attempts = [
+        client.post("/api/auth/login", json={"email": email, "password": "wrong-pass", "role": "receptionist"})
+        for _ in range(12)
+    ]
     statuses = sorted(r.status_code for r in await asyncio.gather(*attempts))
     assert statuses.count(401) <= app.state.settings.login_max_failures
     assert statuses.count(429) >= 12 - app.state.settings.login_max_failures

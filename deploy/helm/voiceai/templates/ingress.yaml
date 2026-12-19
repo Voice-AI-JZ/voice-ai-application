@@ -1,0 +1,67 @@
+{{- if .Values.ingress.enabled }}
+{{- $i := .Values.ingress -}}
+{{- $name := include "voiceai.name" . -}}
+{{- /*
+One internet-facing ALB per environment (AWS Load Balancer Controller, IP targets). Paths are the application's real
+routes: /api/*, the WebSocket /ws and the LiveKit webhook /webhooks/* go to FastAPI, everything else to the SPA.
+/internal/* (voice worker → API, token-protected) is deliberately not routed: it stays inside the cluster.
+No rewrites: the ALB forwards paths unchanged.
+*/ -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" "ingress") | nindent 4 }}
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/group.name: {{ $i.groupName | default (printf "voiceai-%s" .Values.environment) | quote }}
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: {{ $i.certificateArn | quote }}
+    alb.ingress.kubernetes.io/ssl-policy: {{ $i.sslPolicy | quote }}
+    alb.ingress.kubernetes.io/inbound-cidrs: {{ join "," $i.inboundCidrs | quote }}
+    alb.ingress.kubernetes.io/load-balancer-attributes: >-
+      idle_timeout.timeout_seconds={{ $i.idleTimeoutSeconds }},routing.http.drop_invalid_header_fields.enabled=true,deletion_protection.enabled={{ include "voiceai.albDeletionProtection" . }}
+    alb.ingress.kubernetes.io/tags: {{ printf "Environment=%s,Application=voiceai" .Values.environment | quote }}
+    {{- with $i.wafv2AclArn }}
+    alb.ingress.kubernetes.io/wafv2-acl-arn: {{ . | quote }}
+    {{- end }}
+    {{- with $i.extraAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $i.className }}
+  tls:
+    - hosts: [{{ .Values.publicHost | quote }}]
+  rules:
+    - host: {{ .Values.publicHost | quote }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}-api
+                port: {name: http}
+          - path: /ws
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $name }}-api
+                port: {name: http}
+          - path: /webhooks
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}-api
+                port: {name: http}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}-frontend
+                port: {name: http}
+{{- end }}

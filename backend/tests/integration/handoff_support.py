@@ -77,19 +77,27 @@ async def online(env, *names: str) -> None:
 
 async def new_call(env, voice_session_id: str) -> str:
     client = env["client"]
-    r = await client.post("/api/calls/start", json={"customerPhoneNumber": "+494066969103",
-                                                    "businessPhoneNumber": "+493023125100"})
+    r = await client.post(
+        "/api/calls/start", json={"customerPhoneNumber": "+494066969103", "businessPhoneNumber": "+493023125100"}
+    )
     call_id = r.json()["callId"]
-    r = await client.post(f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": voice_session_id},
-                          headers=INTERNAL)
+    r = await client.post(
+        f"/internal/calls/{call_id}/worker-ready", json={"voice_session_id": voice_session_id}, headers=INTERNAL
+    )
     assert r.status_code == 200
     return call_id
 
 
 async def request(env, call_id: str, language: str | None) -> dict:
-    r = await env["client"].post(f"/internal/calls/{call_id}/request-handoff",
-                                 json={"reason": "Caller asked for a person", "preferred_language": language,
-                                       "customer_concern": "Needs a quote for a new boiler"}, headers=INTERNAL)
+    r = await env["client"].post(
+        f"/internal/calls/{call_id}/request-handoff",
+        json={
+            "reason": "Caller asked for a person",
+            "preferred_language": language,
+            "customer_concern": "Needs a quote for a new boiler",
+        },
+        headers=INTERNAL,
+    )
     assert r.status_code == 200, r.text
     return r.json()
 

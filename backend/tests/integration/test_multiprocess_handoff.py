@@ -26,8 +26,12 @@ INTERNAL = {"X-Internal-Token": "test-internal-token"}
 
 async def _receptionist(base: str, name: str) -> tuple[str, str]:
     async with httpx.AsyncClient(base_url=base) as c:
-        token = (await c.post("/api/auth/login", json={"email": RECEPTIONIST_EMAILS[name], "password": "Reception@123",
-                                                      "role": "receptionist"})).json()["access_token"]
+        token = (
+            await c.post(
+                "/api/auth/login",
+                json={"email": RECEPTIONIST_EMAILS[name], "password": "Reception@123", "role": "receptionist"},
+            )
+        ).json()["access_token"]
         me = (await c.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})).json()
     return token, me["id"]
 
@@ -46,6 +50,7 @@ async def _next_event(ws, type_: str, timeout: float = 10) -> dict:
             event = json.loads(await ws.recv())
             if event["type"] == type_:
                 return event
+
     return await asyncio.wait_for(wait(), timeout)
 
 
@@ -60,10 +65,17 @@ async def _voice_events(redis: Redis, voice_session_id: str, into: list[dict]) -
 
 async def _start_call(api: str, voice_session_id: str) -> dict:
     async with httpx.AsyncClient(base_url=api) as c:
-        started = (await c.post("/api/calls/start", json={"customerPhoneNumber": "+494066969103",
-                                                          "businessPhoneNumber": "+493023125100"})).json()
-        r = await c.post(f"/internal/calls/{started['callId']}/worker-ready",
-                         json={"voice_session_id": voice_session_id}, headers=INTERNAL)
+        started = (
+            await c.post(
+                "/api/calls/start",
+                json={"customerPhoneNumber": "+494066969103", "businessPhoneNumber": "+493023125100"},
+            )
+        ).json()
+        r = await c.post(
+            f"/internal/calls/{started['callId']}/worker-ready",
+            json={"voice_session_id": voice_session_id},
+            headers=INTERNAL,
+        )
         assert r.status_code == 200
     return started
 
@@ -85,16 +97,23 @@ async def test_offer_and_decline_cross_process() -> None:
         try:
             started = await _start_call(api_a, voice_session_id)
             async with httpx.AsyncClient(base_url=api_a) as c:  # the voice worker talks to process A
-                result = (await c.post(f"/internal/calls/{started['callId']}/request-handoff",
-                                       json={"reason": "asked for a person", "preferred_language": "hi"},
-                                       headers=INTERNAL)).json()
+                result = (
+                    await c.post(
+                        f"/internal/calls/{started['callId']}/request-handoff",
+                        json={"reason": "asked for a person", "preferred_language": "hi"},
+                        headers=INTERNAL,
+                    )
+                ).json()
             assert result["status"] == "offered"
             offer = await _next_event(ws, "handoff.offered")  # delivered by B
             assert offer["call_id"] == started["callId"] and offer["preferred_language"] == "hi"
 
             async with httpx.AsyncClient(base_url=api_a) as c:
-                r = await c.post(f"/api/calls/{started['callId']}/decline", json={"handoff_id": offer["handoff_id"]},
-                                 headers={"Authorization": f"Bearer {token}"})
+                r = await c.post(
+                    f"/api/calls/{started['callId']}/decline",
+                    json={"handoff_id": offer["handoff_id"]},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
                 assert r.json() == {"declined": True}
             for _ in range(50):
                 if any(e["type"] == "handoff.failed" for e in events):
@@ -121,16 +140,27 @@ async def test_full_handoff_with_real_livekit_cross_process() -> None:
             started = await _start_call(api_a, voice_session_id)
             headers = {"Authorization": f"Bearer {token}"}
             async with httpx.AsyncClient(base_url=api_a, timeout=30) as c:
-                await c.post(f"/internal/calls/{started['callId']}/request-handoff",
-                             json={"reason": "asked for a person", "preferred_language": "hi"}, headers=INTERNAL)
+                await c.post(
+                    f"/internal/calls/{started['callId']}/request-handoff",
+                    json={"reason": "asked for a person", "preferred_language": "hi"},
+                    headers=INTERNAL,
+                )
                 offer = await _next_event(ws, "handoff.offered")
-                accepted = (await c.post(f"/api/calls/{started['callId']}/accept",
-                                         json={"handoff_id": offer["handoff_id"]}, headers=headers)).json()
+                accepted = (
+                    await c.post(
+                        f"/api/calls/{started['callId']}/accept",
+                        json={"handoff_id": offer["handoff_id"]},
+                        headers=headers,
+                    )
+                ).json()
                 await room.connect(accepted["serverUrl"], accepted["participantToken"])  # really join LiveKit
                 ready = None
                 for _ in range(10):
-                    ready = await c.post(f"/api/calls/{started['callId']}/receptionist-ready",
-                                         json={"handoff_id": offer["handoff_id"]}, headers=headers)
+                    ready = await c.post(
+                        f"/api/calls/{started['callId']}/receptionist-ready",
+                        json={"handoff_id": offer["handoff_id"]},
+                        headers=headers,
+                    )
                     if ready.status_code == 200:
                         break
                     await asyncio.sleep(0.5)
@@ -141,9 +171,11 @@ async def test_full_handoff_with_real_livekit_cross_process() -> None:
                     await asyncio.sleep(0.1)
                 assert any(e["type"] == "receptionist.ready" for e in events)
                 # the voice session stops its AI and acknowledges
-                r = await c.post(f"/internal/calls/{started['callId']}/ai-stopped",
-                                 json={"voice_session_id": voice_session_id, "handoff_id": offer["handoff_id"]},
-                                 headers=INTERNAL)
+                r = await c.post(
+                    f"/internal/calls/{started['callId']}/ai-stopped",
+                    json={"voice_session_id": voice_session_id, "handoff_id": offer["handoff_id"]},
+                    headers=INTERNAL,
+                )
                 assert r.status_code == 200
             human_active = await _next_event(ws, "call.human_active")  # delivered by B
             assert human_active["call_id"] == started["callId"]

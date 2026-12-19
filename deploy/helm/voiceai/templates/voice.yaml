@@ -1,0 +1,111 @@
+{{- $c := "voice" -}}
+{{- $v := .Values.voice -}}
+{{- $name := include "voiceai.fullname" (dict "root" . "component" $c) -}}
+{{- /*
+LiveKit voice worker. No Service: it connects out to LiveKit Cloud (WebSocket registration, WebRTC media) and to the API.
+Shutdown (SIGTERM from a rollout, node drain or scale-down): the worker tells LiveKit it is full, so no new call is
+dispatched to it, then waits up to drainTimeoutSeconds for its active calls; the grace period is longer than that.
+Active calls never move between pods; a call cut by a hard kill is ended by the webhook/reaper recovery paths.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+  annotations:
+    {{- include "voiceai.checkovSkips" (dict "component" $c) | nindent 4 }}
+spec:
+  replicas: {{ $v.replicas }}
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ $v.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ $v.rollingUpdate.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmaps.yaml") . | sha256sum }}
+        # Cluster Autoscaler must not evict a worker that may be serving a call to empty a node.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add $v.drainTimeoutSeconds $v.terminationMarginSeconds }}
+      securityContext:
+        {{- include "voiceai.podSecurityContext" (dict "root" . "uid" 10001) | nindent 8 }}
+      {{- include "voiceai.topologySpread" (dict "root" . "component" $c) | nindent 6 }}
+      {{- include "voiceai.scheduling" $v | nindent 6 }}
+      containers:
+        - name: {{ $c }}
+          image: {{ include "voiceai.image" (dict "root" . "image" "backend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args: ["python", "-m", "app.workers.voice_agent", "start"]
+          ports:
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "voiceai.name" . }}-config
+            - secretRef:
+                name: {{ $name }}
+          env:
+            {{- include "voiceai.identityEnv" . | nindent 12 }}
+            - name: VOICE_IDLE_PROCESSES
+              value: {{ $v.idleProcesses | quote }}
+            - name: VOICE_DRAIN_TIMEOUT_S
+              value: {{ $v.drainTimeoutSeconds | quote }}
+            {{- include "voiceai.extraEnv" $v.extraEnv | nindent 12 }}
+          # The worker's own HTTP server: "/" is 503 until it registered with LiveKit (and after a disconnect longer
+          # than its grace period); "/worker" answers whenever the process does.
+          startupProbe:
+            httpGet: {path: /worker, port: health}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: {path: /, port: health}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Not "/": a LiveKit Cloud outage must not restart workers (and kill calls that are still connected).
+          livenessProbe:
+            httpGet: {path: /worker, port: health}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            {{- toYaml $v.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "voiceai.scratchMounts" . | nindent 12 }}
+      volumes:
+        {{- include "voiceai.scratchVolumes" . | nindent 8 }}
+{{- if $v.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" $c) | nindent 4 }}
+spec:
+  maxUnavailable: {{ $v.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "voiceai.selectorLabels" (dict "root" . "component" $c) | nindent 6 }}
+{{- end }}

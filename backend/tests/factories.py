@@ -44,7 +44,9 @@ def create_business(languages: list[str] | None = None) -> dict:
         )
         session.add(owner)
         session.flush()
-        business = Business(owner_user_id=owner.id, name=f"Other Business {suffix}", customer_languages=languages or ["en"])
+        business = Business(
+            owner_user_id=owner.id, name=f"Other Business {suffix}", customer_languages=languages or ["en"]
+        )
         session.add(business)
         session.flush()
         e164 = f"+4969900{int(suffix, 16) % 10**6:06d}"

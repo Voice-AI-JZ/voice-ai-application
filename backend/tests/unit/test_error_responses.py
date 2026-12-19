@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.errors import UNEXPECTED_ERROR, HandleUnhandledErrors, install_error_handlers
 from app.main import create_app
 
-ORIGIN = "https://voiceai.vercel.app"
+ORIGIN = "https://app.voiceai.example.com"
 
 
 @pytest.fixture

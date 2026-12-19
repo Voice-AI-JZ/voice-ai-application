@@ -64,8 +64,9 @@ class ReceptionistClient:
 
     async def connect(self) -> None:
         async with httpx.AsyncClient(base_url=API, timeout=30) as c:
-            r = await c.post("/api/auth/login", json={"email": self.email, "password": "Reception@123",
-                                                      "role": "receptionist"})
+            r = await c.post(
+                "/api/auth/login", json={"email": self.email, "password": "Reception@123", "role": "receptionist"}
+            )
             self.token = r.json()["access_token"]
             self.id = (await c.get("/api/auth/me", headers=self.headers)).json()["id"]
             ticket = (await c.post("/api/realtime/ticket", headers=self.headers)).json()["ticket"]
@@ -100,15 +101,19 @@ class ReceptionistClient:
 
     async def accept(self, offer: dict) -> None:
         async with httpx.AsyncClient(base_url=API, timeout=30) as c:
-            r = await c.post(f"/api/calls/{offer['call_id']}/accept", json={"handoff_id": offer["handoff_id"]},
-                             headers=self.headers)
+            r = await c.post(
+                f"/api/calls/{offer['call_id']}/accept", json={"handoff_id": offer["handoff_id"]}, headers=self.headers
+            )
             r.raise_for_status()
             joined = r.json()
             self.room = rtc.Room()
             await self.room.connect(joined["serverUrl"], joined["participantToken"])
             for attempt in range(8):
-                ready = await c.post(f"/api/calls/{offer['call_id']}/receptionist-ready",
-                                     json={"handoff_id": offer["handoff_id"]}, headers=self.headers)
+                ready = await c.post(
+                    f"/api/calls/{offer['call_id']}/receptionist-ready",
+                    json={"handoff_id": offer["handoff_id"]},
+                    headers=self.headers,
+                )
                 if ready.status_code == 200:
                     return
                 await asyncio.sleep(0.5 * (attempt + 1))
@@ -116,8 +121,9 @@ class ReceptionistClient:
 
     async def decline(self, offer: dict) -> None:
         async with httpx.AsyncClient(base_url=API, timeout=30) as c:
-            await c.post(f"/api/calls/{offer['call_id']}/decline", json={"handoff_id": offer["handoff_id"]},
-                         headers=self.headers)
+            await c.post(
+                f"/api/calls/{offer['call_id']}/decline", json={"handoff_id": offer["handoff_id"]}, headers=self.headers
+            )
 
     async def complete(self, call_id: str) -> None:
         async with httpx.AsyncClient(base_url=API, timeout=30) as c:
@@ -153,8 +159,9 @@ def looks_like(text: str, lang: str) -> bool:
 
 def call_evidence(call_id: str) -> dict:
     events = db("select type, data from call_events where call_id = :c order by created_at", c=uuid.UUID(call_id))
-    transcript = db("select speaker, text from call_transcript_entries where call_id = :c order by seq",
-                    c=uuid.UUID(call_id))
+    transcript = db(
+        "select speaker, text from call_transcript_entries where call_id = :c order by seq", c=uuid.UUID(call_id)
+    )
     return {"events": [(t, d) for t, d in events], "transcript": [(s, x) for s, x in transcript]}
 
 
@@ -217,8 +224,11 @@ async def scenario_s1(clients, names) -> Result:
     for line in lines:
         await bot.say(line)
         await bot.wait_until_listening(timeout=60)
-        rows = db("select customer_name, customer_email, booked_by_type from bookings where call_id = :c "
-                  "and status = 'booked'", c=uuid.UUID(bot.call_id))
+        rows = db(
+            "select customer_name, customer_email, booked_by_type from bookings where call_id = :c "
+            "and status = 'booked'",
+            c=uuid.UUID(bot.call_id),
+        )
         if rows:
             booked = True
             r.notes.append(f"booking: {tuple(rows[0])}")
@@ -232,8 +242,9 @@ async def scenario_s1(clients, names) -> Result:
     return r
 
 
-async def language_handoff(sid: str, title: str, number: str, utterance: str, instructions: str, lang: str,
-                           expected: set[str], clients, names) -> Result:
+async def language_handoff(
+    sid: str, title: str, number: str, utterance: str, instructions: str, lang: str, expected: set[str], clients, names
+) -> Result:
     r = Result(sid, title)
     bot = await new_caller(number)
     r.call_ids.append(bot.call_id)
@@ -247,8 +258,12 @@ async def language_handoff(sid: str, title: str, number: str, utterance: str, in
     offers = offered_to(evidence, names)
     agent_after = agent_replies_after_caller(evidence) or agent_after
     in_language = [x for x in agent_after if looks_like(x, lang)]
-    r.notes += [f"offered to: {offers}", f"routed to: {routed}", f"agent replies in {lang}: {len(in_language)}/{len(agent_after)}",
-                f"agent said: {agent_after[:2]}"]
+    r.notes += [
+        f"offered to: {offers}",
+        f"routed to: {routed}",
+        f"agent replies in {lang}: {len(in_language)}/{len(agent_after)}",
+        f"agent said: {agent_after[:2]}",
+    ]
     r.passed = routed in expected and set(offers) <= expected and bool(offers) and bool(in_language)
     return r
 
@@ -271,13 +286,18 @@ async def scenario_s4(clients, names) -> Result:
     requested = [d for t, d in first["events"] if t == "handoff_requested"]
     offers = offered_to(first, names)
     spanish = [x for x in agent_after if looks_like(x, "es")]
-    callback = any(re.search(r"llam\w*|vuelta|agend\w*|cita|devol\w*|callback|recontact\w*", x.lower()) for x in agent_after)
+    callback = any(
+        re.search(r"llam\w*|vuelta|agend\w*|cita|devol\w*|callback|recontact\w*", x.lower()) for x in agent_after
+    )
     r.notes += [f"part 1 handoff requested: {requested}", f"part 1 offers: {offers}", f"agent (es): {agent_after[:2]}"]
     part1 = bool(requested) and not offers and bool(spanish) and callback
 
     async with httpx.AsyncClient(base_url=API, timeout=30) as c:
-        admin = (await c.post("/api/auth/login", json={"email": "admin@egroup.demo", "password": "Admin@12345",
-                                                       "role": "admin"})).json()["access_token"]
+        admin = (
+            await c.post(
+                "/api/auth/login", json={"email": "admin@egroup.demo", "password": "Admin@12345", "role": "admin"}
+            )
+        ).json()["access_token"]
         businesses = (await c.get("/api/admin/businesses", headers={"Authorization": f"Bearer {admin}"})).json()
         path = f"/api/admin/businesses/{businesses[0]['id']}/receptionists/{clients['sofia'].id}"
         await c.put(path, headers={"Authorization": f"Bearer {admin}"})
@@ -344,17 +364,27 @@ async def scenario_s6(clients, names) -> Result:
     evidence = call_evidence(bot.call_id)
     offers = offered_to(evidence, names)
     declined = [t for t, _ in evidence["events"] if t == "handoff_declined"]
-    r.notes += [f"offers: {offers}", f"declined events: {len(declined)}", f"accepted by: {second.name if second else None}"]
+    r.notes += [
+        f"offers: {offers}",
+        f"declined events: {len(declined)}",
+        f"accepted by: {second.name if second else None}",
+    ]
     r.passed = second is not None and len(offers) == 2 and offers[0] != offers[1] and set(offers) <= {"anna", "ravi"}
     return r
 
 
 async def upload_faq() -> None:
     async with httpx.AsyncClient(base_url=API, timeout=60) as c:
-        token = (await c.post("/api/auth/login", json={"email": "owner@mueller-haustechnik.demo",
-                                                       "password": "Business@12345", "role": "business"})).json()["access_token"]
+        token = (
+            await c.post(
+                "/api/auth/login",
+                json={"email": "owner@mueller-haustechnik.demo", "password": "Business@12345", "role": "business"},
+            )
+        ).json()["access_token"]
         h = {"Authorization": f"Bearer {token}"}
-        doc = (await c.post("/api/business/documents", files={"file": ("emergency-fees.md", FAQ.encode())}, headers=h)).json()
+        doc = (
+            await c.post("/api/business/documents", files={"file": ("emergency-fees.md", FAQ.encode())}, headers=h)
+        ).json()
         for _ in range(120):
             docs = (await c.get("/api/business/documents", headers=h)).json()
             status = next(d for d in docs if d["id"] == doc["id"])["status"]
@@ -371,14 +401,28 @@ def write_report(results: list[Result]) -> None:
     # Approximate list prices: Deepgram nova-3 streaming ≈ $0.0077/min, ElevenLabs flash ≈ $0.10 per 1k chars
     # (plan dependent), LiveKit Cloud ≈ $0.01/agent-min, gpt-5-nano ≈ $0.05/$0.40 per 1M tokens (~3k tokens/turn).
     cost = minutes * (0.0077 + 0.01) + chars / 1000 * 0.10 + len(results) * 0.002
-    lines = ["# F13 — live scenario run (generated)", "", f"Run at {time.strftime('%Y-%m-%d %H:%M:%S')}", "",
-             "| ID | Scenario | Result | Calls | Evidence |", "|---|---|---|---|---|"]
+    lines = [
+        "# F13 — live scenario run (generated)",
+        "",
+        f"Run at {time.strftime('%Y-%m-%d %H:%M:%S')}",
+        "",
+        "| ID | Scenario | Result | Calls | Evidence |",
+        "|---|---|---|---|---|",
+    ]
     for r in results:
         evidence = "<br>".join(n.replace("|", "/") for n in r.notes)
-        lines.append(f"| {r.sid} | {r.title} | {'PASS' if r.passed else 'FAIL'} | {'<br>'.join(r.call_ids)} | {evidence} |")
-    lines += ["", f"Speech-end → agent-audio latency: median {statistics.median(latencies):.2f}s, "
-              f"min {min(latencies):.2f}s, max {max(latencies):.2f}s over {len(latencies)} turns" if latencies else "No latency samples",
-              "", f"Estimated paid usage for this run: ~${cost:.2f} ({minutes:.1f} call-minutes, {chars} TTS characters)."]
+        lines.append(
+            f"| {r.sid} | {r.title} | {'PASS' if r.passed else 'FAIL'} | {'<br>'.join(r.call_ids)} | {evidence} |"
+        )
+    lines += [
+        "",
+        f"Speech-end → agent-audio latency: median {statistics.median(latencies):.2f}s, "
+        f"min {min(latencies):.2f}s, max {max(latencies):.2f}s over {len(latencies)} turns"
+        if latencies
+        else "No latency samples",
+        "",
+        f"Estimated paid usage for this run: ~${cost:.2f} ({minutes:.1f} call-minutes, {chars} TTS characters).",
+    ]
     REPORT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
 
@@ -391,14 +435,28 @@ async def main(only: set[str] | None) -> int:
     names = {c.id: c.name for c in clients.values()}
     scenarios = {
         "S1": lambda: scenario_s1(clients, names),
-        "S2": lambda: language_handoff("S2", "German caller asks for a human → German speaker only", "+494066969101",
-                                       "Guten Tag, ich möchte bitte mit einem Mitarbeiter sprechen.",
-                                       "Speak German naturally, like a caller on the phone.", "de",
-                                       {"anna", "lukas"}, clients, names),
-        "S3": lambda: language_handoff("S3", "Hindi caller asks for a human → Ravi only", "+494066969103",
-                                       "नमस्ते, मुझे किसी इंसान से बात करनी है, कृपया।",
-                                       "Speak Hindi naturally, like a caller on the phone.", "hi",
-                                       {"ravi"}, clients, names),
+        "S2": lambda: language_handoff(
+            "S2",
+            "German caller asks for a human → German speaker only",
+            "+494066969101",
+            "Guten Tag, ich möchte bitte mit einem Mitarbeiter sprechen.",
+            "Speak German naturally, like a caller on the phone.",
+            "de",
+            {"anna", "lukas"},
+            clients,
+            names,
+        ),
+        "S3": lambda: language_handoff(
+            "S3",
+            "Hindi caller asks for a human → Ravi only",
+            "+494066969103",
+            "नमस्ते, मुझे किसी इंसान से बात करनी है, कृपया।",
+            "Speak Hindi naturally, like a caller on the phone.",
+            "hi",
+            {"ravi"},
+            clients,
+            names,
+        ),
         "S4": lambda: scenario_s4(clients, names),
         "S5": lambda: scenario_s5(clients, names),
         "S6": lambda: scenario_s6(clients, names),

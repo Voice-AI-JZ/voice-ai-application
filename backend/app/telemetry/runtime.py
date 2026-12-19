@@ -1,8 +1,8 @@
 """Vital signs of a process: memory, CPU, event-loop lag and whether its background loops are alive.
 
-Railway kills a container at its memory limit, and an asyncio service with a blocked event loop answers nothing while
-looking "up". Background loops (deadline sweeper, reaper, pub/sub relay, dispatcher) swallow their exceptions and go
-on by design; `heartbeats` makes a loop that only fails, or no longer runs, visible.
+Kubernetes kills a container at its memory limit (OOMKilled), and an asyncio service with a blocked event loop answers
+nothing while looking "up". Background loops (deadline sweeper, reaper, pub/sub relay, dispatcher) swallow their
+exceptions and go on by design; `heartbeats` makes a loop that only fails, or no longer runs, visible.
 """
 
 from __future__ import annotations

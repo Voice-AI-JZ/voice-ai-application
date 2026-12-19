@@ -8,10 +8,12 @@ Several dispatchers may run at once: `FOR UPDATE SKIP LOCKED` hands each row to 
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import sqlalchemy as sa
 from opentelemetry import trace
@@ -170,6 +172,23 @@ def _dispatch_event(
         return False
 
 
+def heartbeat_file() -> Path | None:
+    """DISPATCHER_HEARTBEAT_FILE (set by the Helm chart): touched on every loop iteration; the Kubernetes liveness probe
+    restarts the pod only when the file goes stale, i.e. the loop itself hangs. Database or broker outages keep the
+    loop (and the file) going, so they never cause restarts."""
+    raw = os.environ.get("DISPATCHER_HEARTBEAT_FILE")
+    return Path(raw) if raw else None
+
+
+def touch(path: Path | None) -> None:
+    if path is None:
+        return
+    try:
+        path.touch()
+    except OSError:
+        logger.warning("Cannot write heartbeat file %s", path)
+
+
 HOUSEKEEPING_INTERVAL_S = 60
 DISPATCHED_RETENTION_DAYS = 7
 # A version may sit in "processing" for at most the Celery hard time limit plus the broker's redelivery delay
@@ -319,8 +338,10 @@ def main() -> None:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     logger.info("Outbox dispatcher started (poll every %.1fs)", settings.outbox_poll_interval_s)
+    alive = heartbeat_file()
     next_housekeeping = 0.0
     while running:
+        touch(alive)  # liveness: the loop runs, whether or not the database answers
         if time.monotonic() >= next_housekeeping:
             housekeeping(engine, publish)
             next_housekeeping = time.monotonic() + HOUSEKEEPING_INTERVAL_S

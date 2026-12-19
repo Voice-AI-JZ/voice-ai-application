@@ -15,7 +15,7 @@ is still the real one: browser ⇄ LiveKit ⇄ Python voice agent (Deepgram → 
                         └──────┬─────────────────┬──────────────────────────────────┬──────────┘
                     HTTPS (REST)│        WSS (/ws, ticket auth)            WebRTC audio│
                                ▼                 ▼                                   ▼
-                    ┌────────────────── nginx LB (dev) / Railway ──┐        ┌──────────────────┐
+                    ┌────────────────── nginx LB (dev) / AWS ALB ──┐        ┌──────────────────┐
                     │  FastAPI process A      FastAPI process B    │        │  LiveKit Cloud    │
                     │  (own WS registry)      (own WS registry)    │        │  room per call    │
                     └───────┬───────────────────────┬──────────────┘        └────────┬─────────┘
@@ -99,7 +99,7 @@ with citations. Shared by the voice agent tool and the receptionist search bar.
 | Concern | Choice | Notes |
 |---|---|---|
 | Frontend | React 18 + Vite + TypeScript, React Router, `livekit-client` + `@livekit/components-react` | One SPA, role routes |
-| Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async, asyncpg), Alembic (psycopg sync), Pydantic v2 | Neon-compatible URLs |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async, asyncpg), Alembic (psycopg sync), Pydantic v2 | plain `postgresql://` URLs, normalised to asyncpg |
 | Auth | Argon2 password hashing, JWT (HS256) bearer, role claim; WS via one-time Redis ticket | Login rate limit |
 | Realtime | Native FastAPI WebSockets + Redis pub/sub (`api:{process_id}`, `voice:{voice_session_id}`) | Presence TTL 45 s, heartbeat 15 s |
 | Voice | LiveKit Agents (Python), Deepgram `nova-3` (`multi`), OpenAI `gpt-5-nano`, ElevenLabs `eleven_flash_v2_5`, Silero VAD | |
@@ -107,7 +107,7 @@ with citations. Shared by the voice agent tool and the receptionist search bar.
 | Embeddings (cheapest) | `text-embedding-3-small` (1536-d) | Deterministic hashing mock in tests |
 | Storage | AWS S3 via boto3, SSE-S3, presigned GET for downloads | `moto` in tests |
 | Queue | Celery 5 + Redis broker, `acks_late`, retries with backoff | Windows dev: `--pool=solo` |
-| DB | PostgreSQL 16 + pgvector (HNSW cosine), `btree_gist` exclusion constraint for slot overlap | Neon in prod |
+| DB | PostgreSQL 16 + pgvector (HNSW cosine), `btree_gist` exclusion constraint for slot overlap | Amazon RDS on AWS |
 | Tests | pytest (+pytest-asyncio, respx, moto), Vitest + Testing Library, Playwright (Chromium fake media) | |
 
 ### Mocking policy
@@ -163,7 +163,7 @@ production**).
 | F11 | Handoff orchestration (language-aware, atomic, acknowledged) | [F11](../features/F11-handoff-orchestration.md) |
 | F12 | Receptionist live-call UI (ring, accept, context, booking) | [F12](../features/F12-receptionist-live-call.md) |
 | F13 | Live end-to-end scenario verification (real voice pipeline) | [F13](../features/F13-live-e2e-scenarios.md) |
-| F14 | Deployment readiness (Railway, Vercel, Neon) | [F14](../features/F14-deployment-readiness.md) |
+| F14 | Deployment readiness of the first hosted deployment (superseded by the [AWS deployment](../aws/README.md)) | [F14](../features/F14-deployment-readiness.md) |
 
 ## 7. Working agreement
 - Acceptance criteria in `docs/features/*.md` are frozen at the planning commit. Results go to
@@ -177,5 +177,6 @@ production**).
   3. WebSockets authenticate with a one-time, 30-second ticket instead of a long-lived JWT in the URL.
   4. A slot with an active booking cannot be deleted by the owner until it is unbooked (prevents silently dropping a
      customer's appointment).
-  5. JWTs live in `sessionStorage` (cross-site Vercel ↔ Railway makes httpOnly cookies brittle); short expiry and
-     strict CSP are the mitigations — revisit when both apps share a parent domain.
+  5. JWTs live in `sessionStorage` (chosen when frontend and API ran on separate sites, where httpOnly cookies are
+     brittle); short expiry and strict CSP are the mitigations. On AWS both are served from one origin, so httpOnly
+     cookies are now possible — a follow-up.

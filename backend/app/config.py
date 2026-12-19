@@ -24,8 +24,19 @@ DEFAULT_SECRETS_FILE = REPO_ROOT / "secrets.txt"
 SECRET_KEY_ALIASES = {
     "DEEPGRAM_API_KEY_STT": "DEEPGRAM_API_KEY",
     "ELEVEN_API_KEY_TTS": "ELEVEN_API_KEY",
-    "POSTGRESS_DB_CONNECTION_STRING": "NEON_DATABASE_URL",
 }
+
+# secrets.txt keys the application itself never reads: the Grafana Cloud values are copied into the Alloy collector's
+# Secrets Manager secret by voice-ai-infrastructure/scripts/populate-secrets.sh, and POSTGRESS_DB_CONNECTION_STRING may
+# hold an external database URL for manual use. The check that every secrets.txt key loads into a setting skips them.
+OPERATOR_ONLY_KEYS = frozenset(
+    {
+        "POSTGRESS_DB_CONNECTION_STRING",
+        "GRAFANA_CLOUD_OTLP_ENDPOINT",
+        "GRAFANA_CLOUD_INSTANCE_ID",
+        "GRAFANA_CLOUD_API_TOKEN",
+    }
+)
 
 # Secrets/settings each process must have set safely in production (see Settings.production_problems).
 API_NEEDS = ("jwt_secret", "internal_api_token", "cors_origins")
@@ -84,7 +95,10 @@ def _replace_scheme_and_query(url: str, scheme: str, transform_query) -> str:
 
 
 def to_async_database_url(url: str) -> str:
-    """Normalise any Postgres URL (incl. Neon's `?sslmode=require&channel_binding=require`) for asyncpg."""
+    """Normalise any Postgres URL (libpq-style `?sslmode=…&channel_binding=…`) for asyncpg.
+
+    `sslmode=verify-full` becomes asyncpg's `ssl=verify-full`; both drivers read the CA bundle from PGSSLROOTCERT
+    (the image sets it to the Amazon RDS bundle)."""
 
     def fix(query: dict[str, str]) -> dict[str, str]:
         sslmode = query.pop("sslmode", None)
@@ -117,14 +131,19 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    # Immutable release identifier of the running image (set by the Helm chart from the release manifest); reported by
+    # /api/health and as the telemetry `service.version`, so a deployment gate can tell old pods from new ones.
+    app_release: str | None = None
 
     # Infrastructure
     database_url: str = "postgresql://voiceai:voiceai@127.0.0.1:55432/voiceai"
-    # The hosted (Neon) database, used only by `app.scripts.neon_setup`; the running app always uses DATABASE_URL.
-    neon_database_url: SecretStr | None = Field(
-        default=None, validation_alias=AliasChoices("neon_database_url", "postgress_db_connection_string")
-    )
+    # Behind PgBouncer-style transaction poolers prepared statements must be off; RDS direct connections use "session".
     db_pooler_mode: Literal["session", "transaction"] = "session"
+    # Connections per process: pool_size kept open + max_overflow on bursts. Budget them against the database's
+    # max_connections across every replica and process (docs/aws/operations.md, "Database connection budget").
+    db_pool_size: int = 5
+    db_max_overflow: int = 10
+    # redis:// locally; rediss:// (TLS, certificate verified) with an AUTH token on ElastiCache.
     redis_url: str = "redis://127.0.0.1:46379/0"
     celery_broker_url: str | None = None
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
@@ -138,7 +157,8 @@ class Settings(BaseSettings):
     login_max_failures: int = 5
     login_window_s: int = 300
 
-    # AWS S3
+    # AWS S3. On EKS the keys stay unset: boto3's default credential chain then uses EKS Pod Identity (temporary,
+    # workload-specific credentials). Static keys remain possible for local development only.
     aws_access_key_id: SecretStr | None = None
     aws_secret_access_key: SecretStr | None = None
     aws_region: str = "eu-central-1"
@@ -173,6 +193,9 @@ class Settings(BaseSettings):
     # Prewarmed call processes per voice worker (~55 MB each when idle); LiveKit's production default is one per
     # visible CPU, which on a large shared host can exhaust a container's memory. More are spawned on demand.
     voice_idle_processes: int = 2
+    # On SIGTERM the voice worker stops taking calls and waits this long for active calls to finish (LiveKit
+    # AgentServer drain). Kubernetes' terminationGracePeriodSeconds must be larger (the Helm chart adds a margin).
+    voice_drain_timeout_s: int = 1800
     rag_rerank: bool = False
 
     # Realtime / handoff / workers
@@ -187,19 +210,16 @@ class Settings(BaseSettings):
     outbox_poll_interval_s: float = 1.0
 
     # Telemetry (OpenTelemetry). Unset endpoint = telemetry off (tests, laptops without the otel-lgtm container).
-    # Locally: http://127.0.0.1:4318 (grafana/otel-lgtm); on Railway: http://alloy.railway.internal:4318.
+    # Locally: http://127.0.0.1:4318 (grafana/otel-lgtm); on EKS: the environment's Alloy service
+    # (http://voiceai-alloy.<namespace>.svc.cluster.local:4318, set by the Helm chart).
     otel_exporter_otlp_endpoint: str | None = None
     otel_exporter_otlp_headers: str | None = None  # "k=v,k2=v2"; only when sending to Grafana Cloud directly
     otel_service_name: str | None = None  # overrides the default voiceai-<api|voice|ingestion|dispatcher>
     otel_traces_sampler_arg: float = 1.0  # parent-based ratio of root traces kept (1.0 = everything)
     otel_metric_export_interval_s: int = 15
     deployment_environment: str | None = None  # resource attribute; defaults to APP_ENV
-    # Grafana Cloud credentials for the Alloy service on Railway (read by deploy_env only; the Python services never
-    # talk to Grafana Cloud directly).
-    grafana_cloud_otlp_endpoint: str | None = None  # https://otlp-gateway-<region>.grafana.net/otlp
-    grafana_cloud_instance_id: str | None = None
-    grafana_cloud_api_token: SecretStr | None = None
-    # Grafana itself, for infra/grafana/alerts.py only (reads them on its own; never a Railway variable).
+    # The Python services never hold Grafana Cloud credentials: only the Alloy collector does (Secrets Manager → ESO).
+    # Grafana itself, for infra/grafana/alerts.py only (reads them on its own; never a cluster secret).
     grafana_url: str | None = None  # https://<stack>.grafana.net
     grafana_service_account_token: SecretStr | None = None
 

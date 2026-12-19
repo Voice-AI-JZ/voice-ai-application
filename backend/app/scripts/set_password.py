@@ -1,10 +1,10 @@
 """Set a user's password directly in the database, e.g. to replace the seeded demo passwords before going public.
 
-    uv run python -m app.scripts.set_password owner@mueller-haustechnik.demo --neon
+    uv run python -m app.scripts.set_password owner@mueller-haustechnik.demo
+    kubectl -n <env> exec -it deploy/voiceai-api -- python -m app.scripts.set_password <email>   # on EKS
 
 Prompts for the new password (never echoed or printed); when stdin is not a terminal the first line of stdin is used.
-`--neon` targets NEON_DATABASE_URL (secrets.txt key POSTGRESS_DB_CONNECTION_STRING) instead of DATABASE_URL.
-Tokens issued to that user before the change stop working.
+Uses DATABASE_URL. Tokens issued to that user before the change stop working.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import sys
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.db import create_sync_engine_for
 from app.models.identity import User
 from app.security import hash_password
@@ -47,16 +47,9 @@ def _read_password() -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("email")
-    parser.add_argument("--neon", action="store_true", help="use NEON_DATABASE_URL instead of DATABASE_URL")
     args = parser.parse_args()
 
     settings = get_settings()
-    if args.neon:
-        url = settings.secret("neon_database_url")
-        if not url:
-            print("NEON_DATABASE_URL (or POSTGRESS_DB_CONNECTION_STRING in secrets.txt) is not set", file=sys.stderr)
-            return 1
-        settings = Settings(database_url=url, db_pooler_mode="transaction")
 
     password = _read_password()
     engine = create_sync_engine_for(settings)

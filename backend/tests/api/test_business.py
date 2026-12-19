@@ -66,7 +66,13 @@ async def test_overlap_rejected_touching_allowed(client: httpx.AsyncClient, owne
 
 @pytest.mark.parametrize(
     ("offset", "start", "end"),
-    [(5, "11:00", "10:00"), (5, "11:00", "11:00"), (-1, "10:00", "11:00"), (5, "10:00", "10:02"), (5, "06:00", "23:00")],
+    [
+        (5, "11:00", "10:00"),
+        (5, "11:00", "11:00"),
+        (-1, "10:00", "11:00"),
+        (5, "10:00", "10:02"),
+        (5, "06:00", "23:00"),
+    ],
 )
 async def test_slot_validation(client: httpx.AsyncClient, owner: str, offset: int, start: str, end: str) -> None:
     r = await _create(client, owner, berlin_day(offset), start, end)
@@ -131,7 +137,9 @@ async def test_phone_numbers(client: httpx.AsyncClient, other_owner: dict) -> No
 
     numbers = (await client.get("/api/business/phone-numbers", headers=auth(token))).json()
     assert len(numbers) == 2
-    assert (await client.delete(f"/api/business/phone-numbers/{numbers[1]['id']}", headers=auth(token))).status_code == 204
+    assert (
+        await client.delete(f"/api/business/phone-numbers/{numbers[1]['id']}", headers=auth(token))
+    ).status_code == 204
     last = await client.delete(f"/api/business/phone-numbers/{numbers[0]['id']}", headers=auth(token))
     assert last.status_code == 409
 

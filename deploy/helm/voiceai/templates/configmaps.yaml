@@ -1,0 +1,64 @@
+{{- include "voiceai.validate" . -}}
+{{- $name := include "voiceai.name" . -}}
+# Non-secret settings shared by the Python workloads. A change rolls the pods (checksum annotation on each template).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}-config
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" "config") | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.config.appEnv | quote }}
+  DEPLOYMENT_ENVIRONMENT: {{ .Values.environment | quote }}
+  AWS_REGION: {{ .Values.aws.region | quote }}
+  AWS_DEFAULT_REGION: {{ .Values.aws.region | quote }}
+  S3_BUCKET_NAME: {{ .Values.config.s3Bucket | quote }}
+  S3_KEY_PREFIX: {{ .Values.config.s3KeyPrefix | quote }}
+  LIVEKIT_URL: {{ .Values.config.livekitUrl | quote }}
+  AGENT_NAME: {{ .Values.config.agentName | quote }}
+  EMBEDDING_PROVIDER: {{ .Values.config.embeddingProvider | quote }}
+  LLM_PROVIDER: {{ .Values.config.llmProvider | quote }}
+  VOICE_LLM_PROVIDER: {{ .Values.config.voiceLlmProvider | quote }}
+  VOICE_LLM_MODEL: {{ .Values.config.voiceLlmModel | quote }}
+  VOICE_LLM_REASONING_EFFORT: {{ .Values.config.voiceLlmReasoningEffort | quote }}
+  {{- with .Values.config.elevenVoiceId }}
+  ELEVEN_VOICE_ID: {{ . | quote }}
+  {{- end }}
+  CORS_ORIGINS: {{ include "voiceai.publicUrl" . | quote }}
+  PUBLIC_API_BASE_URL: {{ include "voiceai.publicUrl" . | quote }}
+  # The voice worker reaches the API over the cluster network; /internal/* is never routed through the ALB.
+  INTERNAL_API_BASE_URL: {{ printf "http://%s-api.%s.svc.cluster.local:8000" $name .Release.Namespace | quote }}
+  {{- if .Values.alloy.enabled }}
+  OTEL_EXPORTER_OTLP_ENDPOINT: {{ printf "http://%s-alloy.%s.svc.cluster.local:4318" $name .Release.Namespace | quote }}
+  {{- end }}
+  OTEL_TRACES_SAMPLER_ARG: {{ .Values.config.otelTracesSamplerArg | quote }}
+  OTEL_METRIC_EXPORT_INTERVAL_S: {{ .Values.config.otelMetricExportIntervalSeconds | quote }}
+  {{- range $k, $v := .Values.config.extraEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+---
+# Served by the frontend as /runtime-config.js. Same image in every environment; never put secrets here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}-frontend-runtime
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" "frontend") | nindent 4 }}
+data:
+  runtime-config.js: |
+    window.__VOICEAI_CONFIG__ = {{ dict "environment" .Values.environment "release" .Values.release.id | toJson }};
+{{- if .Values.alloy.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $name }}-alloy
+  labels:
+    {{- include "voiceai.labels" (dict "root" . "component" "alloy") | nindent 4 }}
+data:
+  config.alloy: |
+    {{- .Files.Get "files/config.alloy" | nindent 4 }}
+{{- end }}
