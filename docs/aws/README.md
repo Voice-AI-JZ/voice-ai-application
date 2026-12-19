@@ -106,12 +106,13 @@ Cloud stack.
 6. **Platform**: *terraform-deploy* (nonprod, platform) — installs the controllers, Argo CD and the namespaces.
 7. **GitHub Apps**: create *voiceai-argocd-nonprod* (contents read, commit statuses write) and *voiceai-gitops-bot*
    (contents write, pull requests write, commit statuses read); install them on `voice-ai-gitops-nonprod`. Store the
-   Argo CD App: `scripts/populate-secrets.sh <acct> platform argocd-repository app.env` and `… argocd-notifications …`
-   (same App is fine), and `… platform grafana-cloud …`.
+   Argo CD App (`argocd-repository` and `argocd-notifications`, same App) and `grafana-cloud` in the platform tables
+   of your values file and run `scripts/populate_secrets.py <file> --account nonprod` ([secrets.md](secrets.md)).
 8. **Data**: fill `TF_VARS["data-dev"]` (`public_host`, `smoke_account_email`, `route53_zone_id`, `state_bucket`,
    `alarm_emails`), run *terraform-deploy* (nonprod, data-dev). Validate the ACM certificate (automatic with Route 53).
 9. **Database roles**: on the admin host: `scripts/db-bootstrap.sh <acct> dev 80`.
-10. **Provider secrets**: `scripts/populate-secrets.sh <acct> dev livekit|providers|grafana-cloud <file>` ([secrets.md](secrets.md)).
+10. **Provider secrets**: the `voiceai/dev/*` tables of the values file, then the same `populate_secrets.py` command
+    ([secrets.md](secrets.md)).
 11. **GitOps values**: `terraform output helm_values` of data-dev → `environments/dev/values.yaml` in
     `voice-ai-gitops-nonprod` (bucket, certificate ARN, CIDRs, host); set `config.livekitUrl`; `smoke.enabled: false`
     until step 14 (the smoke test calls the public URL); PR → merge.

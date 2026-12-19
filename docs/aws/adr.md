@@ -41,7 +41,7 @@ required (the image has 1.43); network policies allow egress to the Pod Identity
 ## ADR-05 Secrets: Secrets Manager + ESO, generated values never in state
 **Decision.** Terraform creates per-environment secret containers (own KMS key) and writes generated values (JWT,
 internal token, DB role passwords, Redis AUTH token, smoke password) with ephemeral resources and write-only arguments;
-provider keys are written by `scripts/populate-secrets.sh`. One `ClusterSecretStore` per environment (Terraform-owned,
+provider keys are written by `scripts/populate_secrets.py`. One `ClusterSecretStore` per environment (Terraform-owned,
 usable only from its namespace, assuming an environment-specific read role); the chart creates one `ExternalSecret` per
 workload with only its keys. **Alternatives.** Namespaced `SecretStore`s created by the chart (the app could point one
 at another environment's role); Terraform-generated values with `random_password` (values in state).

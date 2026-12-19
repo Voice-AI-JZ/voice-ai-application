@@ -27,7 +27,7 @@ SECRET_KEY_ALIASES = {
 }
 
 # secrets.txt keys the application itself never reads: the Grafana Cloud values are copied into the Alloy collector's
-# Secrets Manager secret by voice-ai-infrastructure/scripts/populate-secrets.sh, and POSTGRESS_DB_CONNECTION_STRING may
+# Secrets Manager secret by voice-ai-infrastructure/scripts/populate_secrets.py, and POSTGRESS_DB_CONNECTION_STRING may
 # hold an external database URL for manual use. The check that every secrets.txt key loads into a setting skips them.
 OPERATOR_ONLY_KEYS = frozenset(
     {

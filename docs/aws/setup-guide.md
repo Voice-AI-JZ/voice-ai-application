@@ -75,7 +75,7 @@ repository is already public.
    administrator PowerShell, reboot, create the Linux user).
 2. **[laptop]** in Ubuntu:
    ```bash
-   sudo apt-get update && sudo apt-get install -y git jq unzip openssl curl dnsutils
+   sudo apt-get update && sudo apt-get install -y git jq unzip openssl curl dnsutils python3-boto3   # python3-boto3: scripts/populate_secrets.py
    ```
 3. AWS CLI v2: <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html> (Linux x86_64 steps).
 4. Session Manager plugin (for port forwarding to Argo CD):
@@ -177,18 +177,17 @@ so each account gets its own hosted zone (a hosted zone costs a small monthly fe
 | ElevenLabs | one API key per environment (developer settings → API keys) | <https://elevenlabs.io/app> |
 | Grafana Cloud | one stack; *OpenTelemetry* tile → *Configure*: OTLP endpoint, instance id, and a token with metrics/logs/traces write | <https://grafana.com/auth/sign-up/create-user>, then <https://grafana.com/profile/org> |
 
-**[laptop]** one file per environment (`~/secure/secrets.dev.env`, `…qa…`, `…staging…`, `…production…`), mode 600:
+**[laptop]** all these values go into **one file that stays on your workstation**, a copy of the reference file
+[`voice-ai-infrastructure/scripts/secrets.example.toml`](https://github.com/Voice-AI-JZ/voice-ai-infrastructure/blob/main/scripts/secrets.example.toml)
+(every secret ID and key of both accounts, with comments on where each value comes from). Once the repositories are
+cloned (4.2):
 ```bash
-LIVEKIT_API_KEY=...
-LIVEKIT_API_SECRET=...
-OPENAI_API_KEY=...
-DEEPGRAM_API_KEY=...
-ELEVEN_API_KEY=...
-GRAFANA_CLOUD_OTLP_ENDPOINT=https://otlp-gateway-<grafana-region>.grafana.net/otlp
-GRAFANA_CLOUD_INSTANCE_ID=...
-GRAFANA_CLOUD_API_TOKEN=...
+mkdir -m 700 -p ~/secure
+install -m 600 ~/Voice-AI/voice-ai-infrastructure/scripts/secrets.example.toml ~/secure/voiceai-secrets.toml
+nano ~/secure/voiceai-secrets.toml     # fill what you have; "" = leave as it is
 ```
-Inventory and rotation: [secrets.md](secrets.md).
+`scripts/populate_secrets.py` writes the file's values into Secrets Manager (6.5, 7.2, 8, 9.4, 9.5). Empty values
+are skipped, so fill in what you have now and the rest later. Inventory and rotation: [secrets.md](secrets.md).
 
 ---
 
@@ -278,19 +277,10 @@ the repositories in the table. The **installation id** is the number at the end 
 `https://github.com/organizations/<owner>/settings/installations` → *Configure*). Roles of each App:
 [github.md](github.md).
 
-**[laptop]** the platform secret files (used in 6.5 and 9.4):
-```bash
-cat > ~/secure/argocd.nonprod.env <<'EOF'
-GITHUB_APP_ID=<argocd-np app id>
-GITHUB_APP_INSTALLATION_ID=<its installation id>
-GITHUB_APP_PRIVATE_KEY_FILE=/home/<you>/secure/<argocd-np>.pem
-GRAFANA_CLOUD_OTLP_ENDPOINT=...
-GRAFANA_CLOUD_INSTANCE_ID=...
-GRAFANA_CLOUD_API_TOKEN=...
-EOF
-# the same as ~/secure/argocd.production.env with the argocd-prod App
-chmod 600 ~/secure/*
-```
+**[laptop]** in `~/secure/voiceai-secrets.toml` (section 3): the `argocd-np` App's id, installation id and key under
+`[nonprod."voiceai/platform/argocd-repository"]` **and** `…argocd-notifications"]` (the same App, the same three
+values), the `argocd-prod` App's under the `[production…]` tables. For the key, `GITHUB_APP_PRIVATE_KEY_FILE =
+"<argocd-np>.pem"` (path relative to `~/secure`) saves pasting it. `chmod 600 ~/secure/*`.
 
 ### 4.5 Branch rulesets
 **[browser]** `https://github.com/<owner>/<repo>/settings/rules` → *New ruleset* → *New branch ruleset*, enforcement
@@ -472,13 +462,16 @@ Secrets, EBS CSI, metrics-server, Cluster Autoscaler, Alloy (cluster metrics), A
 platform run (teardown included). A stopped runner shows *Offline*; platform jobs wait in the queue until it is started.
 
 ### 6.5 Platform secrets
-**[laptop]** (after the platform layer created the secret containers):
+**[laptop]** (after the platform layer created the secrets; `account_id` in the `[nonprod]` table = `<nonprod-id>`):
 ```bash
 cd ~/Voice-AI/voice-ai-infrastructure
-for s in argocd-repository argocd-notifications grafana-cloud; do
-  AWS_PROFILE=voiceai-nonprod-admin scripts/populate-secrets.sh <nonprod-id> platform $s ~/secure/argocd.nonprod.env
-done
+aws sso login --profile voiceai-nonprod-admin
+python3 scripts/populate_secrets.py ~/secure/voiceai-secrets.toml --account nonprod --profile voiceai-nonprod-admin --dry-run
+python3 scripts/populate_secrets.py ~/secure/voiceai-secrets.toml --account nonprod --profile voiceai-nonprod-admin
 ```
+The script checks that the profile belongs to `account_id`, shows the plan (secret IDs and key names, never values)
+and writes after you type `yes`. Environment secrets that do not exist yet are listed as *skip*: they are written
+when you run the same command after their data layer (7.2).
 
 ---
 
@@ -490,12 +483,11 @@ ACM certificate (validated automatically through the zone), alarms. Confirm the 
 at `<alerts-email>`.
 
 ### 7.2 Environment secrets
-**[laptop]**
+**[laptop]** the `voiceai/dev/*` tables filled in `~/secure/voiceai-secrets.toml`, then the same command as 6.5:
 ```bash
-for s in livekit providers grafana-cloud; do
-  AWS_PROFILE=voiceai-nonprod-admin scripts/populate-secrets.sh <nonprod-id> dev $s ~/secure/secrets.dev.env
-done
+python3 scripts/populate_secrets.py ~/secure/voiceai-secrets.toml --account nonprod --profile voiceai-nonprod-admin
 ```
+The plan shows `write` for the three dev secrets; the platform secrets show `unchanged`.
 
 ### 7.3 Database roles
 **[laptop]** `aws ssm start-session --profile voiceai-nonprod-admin --region <region> --target <admin_host_instance_id>`, then
@@ -567,7 +559,7 @@ are seeded with the demo accounts (published passwords); staging and production 
 ---
 
 ## 8. qa and staging
-For `qa`, then `staging`, repeat 7.1 (data layer), 7.2 (secrets file of that environment), 7.3
+For `qa`, then `staging`, repeat 7.1 (data layer), 7.2 (that environment's tables in the values file, same command), 7.3
 (`db-bootstrap.sh <nonprod-id> qa 80`) and 7.4 (values of that environment, again with `smoke.enabled: false`).
 The Applications already exist.
 
@@ -599,11 +591,11 @@ qa LiveKit webhook. Same for `staging` (requires the release to be verified in q
 Run `production` / `platform` / `apply` (on the production runner), then 6.4.
 
 ### 9.4 Platform secrets
-6.5 with `voiceai-production-admin`, `<prod-id>` and `~/secure/argocd.production.env`.
+6.5 with the `[production]` table (`account_id` = `<prod-id>`): `--account production --profile voiceai-production-admin`.
 
 ### 9.5 Data layer, secrets, database roles, values, applications
 1. Run `production` / `data-production` / `apply` (Multi-AZ RDS takes a while).
-2. 7.2 with `voiceai-production-admin`, `<prod-id>`, `production`, `~/secure/secrets.production.env`.
+2. 7.2 for the `voiceai/production/*` tables: the same command as 9.4.
 3. **[admin host]** of production: `bash scripts/db-bootstrap.sh <prod-id> production 250`;
    `aws eks update-kubeconfig --name voiceai-production --region <region>`.
 4. `voice-ai-gitops-prod`: `environments/production/values.yaml` from

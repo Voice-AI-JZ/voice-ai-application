@@ -275,3 +275,31 @@ and file list moved here (`aws-final-report.md`, `aws-implementation-summary.md`
 
 Not executed: the full backend suite (needs the Docker Postgres/Redis, which were not running; no application code
 changed), the workflows on GitHub.
+
+## Addendum 2026-12-19 (later): `populate_secrets.py`, the application repository's name
+Plan and frozen acceptance criteria: [../plan/aws-populate-secrets.md](../plan/aws-populate-secrets.md). The application
+repository was transferred to the `Voice-AI-JZ` organisation as `voice-ai-application`; every link and
+cross-repository path in the four repositories follows (this record and the plans keep the earlier name).
+
+| AC | Evidence | Result |
+|---|---|---|
+| AC-1, AC-2 | `test_reads_account_settings_and_only_non_empty_values`, `test_region_from_the_file`, `test_merges_the_filled_keys_into_the_current_value`, `test_first_values_skipped_secrets_and_still_empty_keys` (a secret whose values are all empty gets no AWS call) | pass |
+| AC-3 | `test_rejects_unknown_generated_and_foreign_secrets_and_keys_without_values`, `test_rejects_a_missing_table_and_a_bad_account_id` (all errors before any AWS call) | pass |
+| AC-4 | `test_wrong_account_stops_before_secrets_manager` | pass |
+| AC-5, AC-6 | `test_first_values_skipped_secrets_and_still_empty_keys` (missing container skipped), `test_unchanged_values_write_nothing` | pass |
+| AC-7 | every test that runs the script asserts that none of the test values appears in stdout/stderr; error messages of invalid values and invalid TOML checked too; parameter-validation errors are reported by kind only | pass |
+| AC-8 | `test_dry_run_and_declined_confirmation_write_nothing`, `test_confirmation_prompt_and_no_terminal` | pass |
+| AC-9, AC-10 | `test_multi_line_pem_and_key_file`, `test_key_file_errors`, `test_value_shapes` | pass |
+| AC-11 | `test_reference_lists_every_secret_and_key_with_empty_values`, `test_schema_matches_terraform` (parses `external_secrets`, `platform_secrets`, `generated_secrets`), `test_environments_match_the_data_layers` | pass |
+| AC-12 | `test_filled_copies_are_git_ignored_and_the_reference_is_not`; `test_warns_about_a_file_other_users_can_read` (POSIX: runs in CI, skipped on Windows); the test PEM is assembled from pieces so secret scanners do not flag the fixture | pass |
+| AC-13 | `git grep populate-secrets` in the four repositories outside the dated records | no matches |
+| AC-14 | `terraform-checks` step *populate_secrets.py tests* (boto3 pinned, own virtualenv) | added; first run on GitHub after the push |
+
+| Check | Result |
+|---|---|
+| `python -m unittest discover -s scripts/tests` (Python 3.12, boto3 1.43.123, botocore `Stubber` validating every request against the Secrets Manager and STS models) | 23 tests, 22 passed, 1 skipped (POSIX-only) |
+| `ruff check` (E, F, W, B, UP, SIM, I, PL; line length 120) on `scripts/` | clean |
+| `populate_secrets.py --help`; with the unfilled reference file | usage shown, exit 0; "account_id must be the 12-digit AWS account id", exit 2 |
+| infrastructure: `terraform fmt -check -recursive`, `terraform validate` of the changed modules and roots, `actionlint`, `shellcheck scripts/*.sh` | clean; valid; clean; clean |
+
+Not executed: a run against a real account (none provisioned).

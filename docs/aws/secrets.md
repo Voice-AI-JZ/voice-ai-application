@@ -24,23 +24,30 @@ Platform (`voiceai/platform/…`, per account): `argocd-repository` and `argocd-
 installation id, private key) and `grafana-cloud` (cluster metrics).
 
 ## Populate (before the first sync of an environment)
+The values marked **you** above and the platform secrets are written by
+`voice-ai-infrastructure/scripts/populate_secrets.py` from one file that only the administrator holds, on a trusted
+workstation signed in with that account's administrator profile:
 ```bash
-# On a trusted workstation with the account's administrator credentials. The input file is git-ignored and deleted after.
-cat > ~/secure/secrets.dev.env <<'EOF'
-LIVEKIT_API_KEY=...
-LIVEKIT_API_SECRET=...
-OPENAI_API_KEY=...
-DEEPGRAM_API_KEY=...
-ELEVEN_API_KEY=...
-GRAFANA_CLOUD_OTLP_ENDPOINT=https://otlp-gateway-<region>.grafana.net/otlp
-GRAFANA_CLOUD_INSTANCE_ID=...
-GRAFANA_CLOUD_API_TOKEN=...
-EOF
-voice-ai-infrastructure/scripts/populate-secrets.sh <account-id> dev livekit ~/secure/secrets.dev.env
-voice-ai-infrastructure/scripts/populate-secrets.sh <account-id> dev providers ~/secure/secrets.dev.env
-voice-ai-infrastructure/scripts/populate-secrets.sh <account-id> dev grafana-cloud ~/secure/secrets.dev.env
-shred -u ~/secure/secrets.dev.env
+mkdir -m 700 -p ~/secure
+install -m 600 voice-ai-infrastructure/scripts/secrets.example.toml ~/secure/voiceai-secrets.toml   # once
+# fill the copy: [nonprod] / [production] account_id, then any values you have ("" = leave as it is)
+cd voice-ai-infrastructure
+python3 scripts/populate_secrets.py ~/secure/voiceai-secrets.toml --account nonprod --profile voiceai-nonprod-admin --dry-run
+python3 scripts/populate_secrets.py ~/secure/voiceai-secrets.toml --account nonprod --profile voiceai-nonprod-admin
 ```
+- The reference file [`secrets.example.toml`](https://github.com/Voice-AI-JZ/voice-ai-infrastructure/blob/main/scripts/secrets.example.toml)
+  lists every externally issued secret of both accounts and its keys, with empty values. Filled copies (`*secrets*.toml`)
+  and `.pem` files are git-ignored in that repository; keep them in `~/secure` anyway.
+- The script validates the whole file first (unknown or generated secret IDs, misspelt keys, the shape of URLs, ids
+  and PEM keys), refuses to run when the profile's account differs from the table's `account_id`, reads each secret's
+  current value, merges in the non-empty values and writes a new version only where something changes. It prints
+  secret IDs and key names, never values, and writes only after you type `yes` (`--yes` skips the question,
+  `--dry-run` writes nothing).
+- It never creates a secret: those of a layer that is not applied yet are skipped, so the same command is repeated
+  after each layer. Requirements: Python 3.11+ with boto3 (`python3-boto3`); permissions: Secrets Manager
+  describe/get/put and KMS decrypt/generate-data-key on the secrets' keys (the administrator role has them).
+- A key that still has no value is listed as *still empty*; the ExternalSecret that reads it stays not Ready until it
+  is set.
 Use a separate LiveKit project (or at least separate API keys and a distinct `config.agentName`) per environment, and
 separate provider keys where the provider supports it, so that a leaked non-prod key never reaches production.
 
@@ -58,5 +65,5 @@ separate provider keys where the provider supports it, so that a leaked non-prod
 | `database-app` / `database-migrator` | increase the counter → apply → `db-bootstrap.sh` (sets the new password on the role) → force-sync → restart api, ingestion, dispatcher (migrator: next release). Between apply and db-bootstrap, new connections fail: do it in one sitting. |
 | `redis` | increase `secret_versions.redis` → apply (ElastiCache `ROTATE`: old and new token are both accepted) → force-sync + restart api, voice, ingestion, dispatcher → once every pod runs with the new token, retire the old one from the admin host: `aws elasticache modify-replication-group --replication-group-id voiceai-<env>-redis --auth-token "$(aws secretsmanager get-secret-value --secret-id voiceai/<env>/redis --query SecretString --output text \| jq -r .auth_token)" --auth-token-update-strategy SET --apply-immediately` (and the same for `-broker` in production). |
 | `smoke` | increase the counter → apply → next release's migration Job updates the account password. |
-| provider keys, LiveKit, Grafana | create the new key at the provider → `populate-secrets.sh` → force-sync + restart the users → revoke the old key. |
-| GitHub App keys (platform) | generate a new key in the App settings → `populate-secrets.sh … platform …` → force-sync in `argocd` → delete the old key. |
+| provider keys, LiveKit, Grafana | create the new key at the provider → put it into your values file → `populate_secrets.py` (writes only that secret) → force-sync + restart the users → revoke the old key. |
+| GitHub App keys (platform) | generate a new key in the App settings → values file (`argocd-repository` and `argocd-notifications`) → `populate_secrets.py` → force-sync in `argocd` → delete the old key. |
