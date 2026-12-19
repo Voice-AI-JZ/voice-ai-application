@@ -42,3 +42,6 @@ frontend/e2e/.generated/
 # Generated deployment variable blocks (contain secrets)
 .deploy/
 
+
+# Report of the live scenario run (backend/tests/live/scenarios.py)
+backend/tests/live/scenario-run.md

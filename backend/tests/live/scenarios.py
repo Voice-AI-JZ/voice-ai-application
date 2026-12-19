@@ -1,10 +1,10 @@
-"""F13 live scenario run: real LiveKit + Deepgram + gpt-5-nano + ElevenLabs + S3 + OpenAI embeddings.
+"""Live scenario run: real LiveKit + Deepgram + gpt-5-nano + ElevenLabs + S3 + OpenAI embeddings.
 
     uv run python -m app.scripts.devstack --e2e --live --voice      # terminal 1 (fresh e2e DB, real models)
     uv run python -m tests.live.scenarios [--only S2,S3]            # terminal 2
 
 Callers are scripted LiveKit participants speaking TTS audio; receptionists use exactly the backend paths the browser
-uses (WebSocket ticket + heartbeats, accept, real LiveKit join, ready, complete). Writes docs/verification/F13-run.md.
+uses (WebSocket ticket + heartbeats, accept, real LiveKit join, ready, complete). Writes tests/live/scenario-run.md (git-ignored).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from tests.live.caller_bot import CallerBot
 API = "http://127.0.0.1:8000"
 E2E_DB = "postgresql://voiceai:voiceai@127.0.0.1:55432/voiceai_e2e"
 BUSINESS_NUMBER = "+493023125100"
-REPORT = Path(__file__).resolve().parents[3] / "docs" / "verification" / "F13-run.md"
+REPORT = Path(__file__).resolve().parent / "scenario-run.md"
 RECEPTIONISTS = {
     "anna": ("anna.schmidt@egroup.demo", ["de", "en"]),
     "ravi": ("ravi.kumar@egroup.demo", ["en", "hi"]),
@@ -402,7 +402,7 @@ def write_report(results: list[Result]) -> None:
     # (plan dependent), LiveKit Cloud ≈ $0.01/agent-min, gpt-5-nano ≈ $0.05/$0.40 per 1M tokens (~3k tokens/turn).
     cost = minutes * (0.0077 + 0.01) + chars / 1000 * 0.10 + len(results) * 0.002
     lines = [
-        "# F13 — live scenario run (generated)",
+        "# Live scenario run (generated)",
         "",
         f"Run at {time.strftime('%Y-%m-%d %H:%M:%S')}",
         "",

@@ -1,7 +1,7 @@
 # voiceai on AWS — operator guide
 
 Written for a developer with basic Terraform, Helm, Kubernetes, Argo CD and AWS knowledge. Nothing here has been run
-against real AWS accounts yet: the configuration is validated locally (docs/verification/aws-migration.md), and the
+against real AWS accounts yet: the configuration is validated locally and in CI, and the
 first provisioning will be its first real test.
 
 ## Architecture
@@ -61,7 +61,6 @@ worker), `ingestion` (Celery), `dispatcher` (outbox), `alloy` (OTLP collector), 
 | Costs | [cost.md](cost.md) |
 | Security and failure-mode review | [security.md](security.md) |
 | Future: KEDA, Karpenter, Argo Rollouts, Kargo | [future.md](future.md) |
-| How it was built and verified (records) | [plan](../plan/aws-migration.md), [evidence](../verification/aws-migration.md), [report](../verification/aws-final-report.md), [file list](../verification/aws-implementation-summary.md) |
 
 ## Repositories
 Four repositories, side by side in one local folder (paths in comments and docs such as

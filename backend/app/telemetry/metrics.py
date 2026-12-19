@@ -1,4 +1,4 @@
-"""Domain instruments (see docs/plan/telemetry.md for the catalogue and the questions each one answers).
+"""Domain instruments: the catalogue and the questions each one answers (dashboards: infra/grafana).
 
 Instruments are created from the global meter at import time; the API hands out proxies that start recording
 once `configure` installs the real MeterProvider. Labels are bounded enumerations: never put ids, numbers or

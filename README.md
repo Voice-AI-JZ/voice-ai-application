@@ -48,9 +48,7 @@ that deployed it once the sync, the PreSync database migration and the PostSync 
 |---|---|
 | Set everything up on AWS, run dev → production, tear it down again | [docs/aws/setup-guide.md](docs/aws/setup-guide.md) |
 | AWS architecture, decisions, operations, runbooks | [docs/aws/](docs/aws/README.md) |
-| Application architecture, flows, decisions | [docs/plan/00-overview.md](docs/plan/00-overview.md) |
-| Feature specs and frozen acceptance criteria | [docs/features/](docs/features/) |
-| Verification evidence | [docs/verification/](docs/verification/) (live multilingual run: [F13-run.md](docs/verification/F13-run.md)) |
+| Application architecture, flows, decisions | [docs/architecture.md](docs/architecture.md) |
 
 ## What's inside
 | Area | Highlights |
@@ -95,8 +93,7 @@ models with that fresh database. To see cross-process routing through a load bal
 
 Telemetry: when the `observability` container answers on 4318, `devstack` points every process at it and Grafana
 shows the *Voice AI* folder (Calls & handoff · Knowledge ingestion · Service health; `infra/grafana`). Without the
-container, telemetry is off. Design and acceptance criteria: [docs/plan/telemetry.md](docs/plan/telemetry.md);
-production wiring (Alloy on EKS → Grafana Cloud): [docs/aws/observability.md](docs/aws/observability.md).
+container, telemetry is off. Production wiring (Alloy on EKS → Grafana Cloud): [docs/aws/observability.md](docs/aws/observability.md).
 
 ## Tests
 ```bash
@@ -105,7 +102,7 @@ uv run pytest                                        # unit + API + integration 
 uv run pytest -m live                                # real gpt-5-nano / embeddings (cents)
 uv run pytest -m livekit                             # real LiveKit Cloud round trips
 uv run pytest tests/live/test_s3_live.py -m s3live   # real S3 bucket
-uv run python -m tests.live.scenarios                # F13 multilingual voice scenarios (needs devstack --e2e --live --voice)
+uv run python -m tests.live.scenarios                # multilingual voice scenarios (needs devstack --e2e --live --voice)
 
 cd ../frontend
 npm test                                             # Vitest
@@ -113,6 +110,5 @@ npm run e2e                                          # Playwright (needs devstac
 ```
 
 ## Known limitations / follow-ups
-- The S3 IAM user lacks `s3:DeleteObject`; uploads work, but the clean-up path on a failed DB write is best effort
-  (docs/verification/F05.md).
-- Median speech-end → reply latency is ~4 s from India with gpt-5-nano (`reasoning_effort=low`); see F13 for options.
+- The S3 IAM user lacks `s3:DeleteObject`; uploads work, but the clean-up path on a failed DB write is best effort.
+- Median speech-end → reply latency is ~4 s from India with gpt-5-nano (`reasoning_effort=low`).

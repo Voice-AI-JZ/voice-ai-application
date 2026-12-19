@@ -1,6 +1,6 @@
-# Voice-AI Receptionist — Plan & Architecture
+# Voice AI Receptionist — Application architecture
 
-A hybrid AI phone receptionist for small businesses, modelled on the eGroup/Audelia flow: a caller "phones" a
+A hybrid AI phone receptionist for small businesses: a caller "phones" a
 business, an AI voice agent answers with the business's knowledge and tools, and — when needed — hands the live call
 to a human receptionist who speaks the caller's language, together with the conversation so far.
 
@@ -62,7 +62,7 @@ is still the real one: browser ⇄ LiveKit ⇄ Python voice agent (Deepgram → 
    receptionist UI.
 4. Every user/agent turn is persisted to `call_transcript_entries`.
 
-### 2.3 Handoff (multi-process safe) — faithful to the design discussion
+### 2.3 Handoff (multi-process safe)
 ```
 Voice session ──HTTP──► FastAPI B: /internal/calls/{id}/request-handoff {preferred_language,...}
 FastAPI B: eligible = assigned to business ∧ speaks language (Postgres)
@@ -115,7 +115,7 @@ with citations. Shared by the voice agent tool and the receptionist search bar.
 - `EMBEDDING_PROVIDER=mock|openai` — tests: mock; dev: openai (≈$0.02 per 1M tokens). The embedding model is stored
   per chunk and retrieval filters by the active model so mock and real vectors never mix.
 - `VOICE_LLM_PROVIDER=mock|openai` — the voice agent can run with a scripted, keyword-driven fake LLM (real STT/TTS) so
-  the full voice/handoff flow is testable cheaply. Final scenario verification (F13) uses the real `gpt-5-nano`.
+  the full voice/handoff flow is testable cheaply. The live scenario runs use the real `gpt-5-nano`.
 - Live (paid) tests are marked `@pytest.mark.live` and run deliberately, never in the default suite.
 
 ## 4. Local development topology
@@ -145,38 +145,13 @@ Dummy numbers use the Bundesnetzagentur ranges reserved for film/TV (e.g. 030 23
 subscriber is ever shown. Prefilled credentials are controlled by `VITE_DEMO_PREFILL` (on in dev, **must be off in
 production**).
 
-## 6. Feature roadmap (each = spec → frozen AC → implement → test → verify → commit)
-
-| # | Feature | File |
-|---|---|---|
-| F00 | Foundation: repo, docker, config, health, test harness | [F00](../features/F00-foundation.md) |
-| F01 | Auth, data model, seed accounts, role logins | [F01](../features/F01-auth-and-seed.md) |
-| F02 | Admin dashboard: receptionists, languages, assignments; receptionist password change | [F02](../features/F02-admin-dashboard.md) |
-| F03 | Business dashboard: profile, phone numbers, appointment slots | [F03](../features/F03-business-slots.md) |
-| F04 | Receptionist workspace: assigned businesses, booking/unbooking | [F04](../features/F04-receptionist-booking.md) |
-| F05 | Knowledge base upload to S3, listing, download | [F05](../features/F05-kb-upload.md) |
-| F06 | Outbox dispatcher + Celery ingestion (chunk/embed/pgvector) | [F06](../features/F06-ingestion-pipeline.md) |
-| F07 | Realtime gateway: WS tickets, per-process registry, Redis routing, presence, live doc status | [F07](../features/F07-realtime-gateway.md) |
-| F08 | Hybrid RAG retrieval + receptionist knowledge search | [F08](../features/F08-hybrid-rag.md) |
-| F09 | Call simulator + call session start (LiveKit room & token) | [F09](../features/F09-call-simulation.md) |
-| F10 | LiveKit voice agent with tools, language handling, transcript persistence | [F10](../features/F10-voice-agent.md) |
-| F11 | Handoff orchestration (language-aware, atomic, acknowledged) | [F11](../features/F11-handoff-orchestration.md) |
-| F12 | Receptionist live-call UI (ring, accept, context, booking) | [F12](../features/F12-receptionist-live-call.md) |
-| F13 | Live end-to-end scenario verification (real voice pipeline) | [F13](../features/F13-live-e2e-scenarios.md) |
-| F14 | Deployment readiness of the first hosted deployment (superseded by the [AWS deployment](../aws/README.md)) | [F14](../features/F14-deployment-readiness.md) |
-
-## 7. Working agreement
-- Acceptance criteria in `docs/features/*.md` are frozen at the planning commit. Results go to
-  `docs/verification/Fxx.md` (what ran, evidence, pass/fail per AC). A failing AC means another iteration, never an
-  edited AC.
-- Every feature ends with all suites green (unit, API, integration, e2e as applicable) and one commit.
-- Practices flagged up-front (deviations from the literal brief, chosen for safety):
-  1. Uploads go browser → FastAPI → S3 (credentials never reach the browser); S3 + Postgres cannot share a
-     transaction, so the outbox row is written in the DB transaction after S3 confirms, with compensation on failure.
-  2. Prefilled demo credentials are a dev-only flag.
-  3. WebSockets authenticate with a one-time, 30-second ticket instead of a long-lived JWT in the URL.
-  4. A slot with an active booking cannot be deleted by the owner until it is unbooked (prevents silently dropping a
-     customer's appointment).
-  5. JWTs live in `sessionStorage` (chosen when frontend and API ran on separate sites, where httpOnly cookies are
-     brittle); short expiry and strict CSP are the mitigations. On AWS both are served from one origin, so httpOnly
-     cookies are now possible — a follow-up.
+## 6. Security-relevant design choices
+1. Uploads go browser → FastAPI → S3 (credentials never reach the browser); S3 + Postgres cannot share a
+   transaction, so the outbox row is written in the DB transaction after S3 confirms, with compensation on failure.
+2. Prefilled demo credentials are a dev-only flag.
+3. WebSockets authenticate with a one-time, 30-second ticket instead of a long-lived JWT in the URL.
+4. A slot with an active booking cannot be deleted by the owner until it is unbooked (prevents silently dropping a
+   customer's appointment).
+5. JWTs live in `sessionStorage` (chosen when frontend and API ran on separate sites, where httpOnly cookies are
+   brittle); short expiry and strict CSP are the mitigations. On AWS both are served from one origin, so httpOnly
+   cookies are now possible — a follow-up.

@@ -1,4 +1,4 @@
-"""Telemetry audit (docs/plan/telemetry-audit.md): text scrubbing, metric identity, noise, export health, heartbeats and
+"""Telemetry audit: text scrubbing, metric identity, noise, export health, heartbeats and
 the voice session observer."""
 
 from __future__ import annotations

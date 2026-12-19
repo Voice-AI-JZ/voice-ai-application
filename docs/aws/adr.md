@@ -1,11 +1,11 @@
 # Architecture decision record — AWS cloud-native deployment
 
 Status: accepted (2026-12-18; ADR-01 updated 2026-12-19). Each record states the context, the decision, the
-alternatives considered and the consequences. Deviations from the original specification are marked **Deviation**.
+alternatives considered and the consequences.
 
 ## ADR-01 Three logical repositories, four physical ones
-**Context.** The specification asks for an application, an infrastructure and a GitOps repository, and requires that
-non-production automation can never write production desired state. **Decision.** Four separate Git repositories:
+**Context.** Application code, infrastructure and desired state change at different rates and need different
+permissions, and non-production automation must never be able to write production desired state. **Decision.** Four separate Git repositories:
 `voice-ai-application` (this one), `voice-ai-infrastructure`, and the GitOps repository split into `voice-ai-gitops-nonprod`
 and `voice-ai-gitops-prod`. Locally they sit side by side in one folder; none contains another's code.
 **Alternatives.** One GitOps repository with CODEOWNERS on `environments/production`: the dev bot needs to push to `main`
@@ -14,7 +14,6 @@ exist only on some GitHub plans. A monorepo for application and infrastructure: 
 Terraform and deployments. **Consequences.** Two credential domains; the production repository has no bot that may
 push to `main`; tooling (`releasectl.py`, `verification.py`) is duplicated in the two GitOps repositories, each tests
 its copy, and a change must be made in both.
-**Deviation:** the "GitOps repository" is two repositories; the specification explicitly allows this refinement.
 
 ## ADR-02 Terraform layers and state boundaries
 **Decision.** Per account: `bootstrap` (state bucket, OIDC provider, Terraform roles) → `foundation` (VPC, EKS, ECR,
@@ -103,4 +102,4 @@ a container test against LiveKit Cloud.
 
 ## ADR-14 Not now
 Argo Rollouts, Kargo, Karpenter, KEDA, a service mesh, multi-architecture images, WAF, Security Groups for Pods and
-external-dns are out of scope (specification) and described as next steps in docs/aws/future.md.
+external-dns are out of scope for now and described as next steps in docs/aws/future.md.
