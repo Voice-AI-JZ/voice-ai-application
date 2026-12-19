@@ -1,5 +1,0 @@
-# Copy to terraform.tfvars (git-ignored). No secrets belong here.
-aws_region                = "eu-central-1"
-aws_account_id            = "<nonprod account id>"
-github_owner              = "<github owner>"
-infrastructure_repository = "voiceai-infrastructure"

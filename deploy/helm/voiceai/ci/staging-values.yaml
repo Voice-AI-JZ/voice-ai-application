@@ -1,4 +1,4 @@
-# CI rendering values for staging (mirrors gitops/nonprod/environments/staging/values.yaml; placeholders, no secrets).
+# CI rendering values for staging (mirrors voice-ai-gitops-nonprod/environments/staging/values.yaml; placeholders, no secrets).
 environment: staging
 publicHost: staging.voiceai.example.com
 config:

@@ -1,4 +1,4 @@
-# CI rendering values for dev (mirrors gitops/nonprod/environments/dev/values.yaml; placeholders, no secrets).
+# CI rendering values for dev (mirrors voice-ai-gitops-nonprod/environments/dev/values.yaml; placeholders, no secrets).
 environment: dev
 publicHost: dev.voiceai.example.com
 config:

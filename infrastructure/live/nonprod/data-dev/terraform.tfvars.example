@@ -1,8 +1,0 @@
-# Copy to terraform.tfvars (git-ignored). No secrets belong here.
-aws_account_id      = "<nonprod account id>"
-state_bucket        = "voiceai-nonprod-tfstate-<nonprod account id>"
-public_host         = "dev.voiceai.example.com"
-smoke_account_email = "synthetic-monitor+dev@example.com"
-alarm_emails        = ["platform-alerts@example.com"]
-# route53_zone_id   = "Z0123456789ABCDEFGHIJ"
-# create_dns_record = true   # second apply, after the first Argo CD sync created the ALB

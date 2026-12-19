@@ -1,9 +1,6 @@
-# Build once, publish, deploy to dev. Triggered by every push to the release branch (and by hand for a re-release):
-#
-# The release branch is the repository variable RELEASE_BRANCH. In this repository `main` still deploys the old
-# Railway/Vercel stack, so the AWS line lives on feature/aws-cloud-native-migration until main is migrated; pushes
-# to any other branch, and runs while RELEASE_BRANCH is unset (forks, copies), run CI only and never publish.
-# workflow_dispatch appears in the GitHub UI only when this file exists on the default branch.
+# Build once, publish, deploy to dev. Triggered by every push to main (and by hand for a re-release). Publishing is
+# off until the repository variable RELEASE_ENABLED is "true" (set once the AWS accounts exist); until then, and in
+# forks or copies, a push runs CI only.
 #
 #   ci        the full CI workflow on exactly this commit (workflow_call); nothing is published if it fails
 #   images    build backend + frontend once, scan (fixable CRITICAL vulnerabilities fail), push to non-prod ECR with
@@ -18,9 +15,8 @@ name: release
 
 on:
   push:
-    # Candidates only; RELEASE_BRANCH (below) decides which one publishes.
-    branches: [main, feature/aws-cloud-native-migration]
-    paths-ignore: ["docs/**", "**/*.md", "infrastructure/**", "gitops/**"]
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 permissions:
@@ -37,10 +33,10 @@ jobs:
 
   images:
     needs: ci
-    # Publishing is off until the repository is configured for AWS (repository variable RELEASE_BRANCH, see
-    # docs/aws/github.md) and then happens only for that branch. The image-build and dev environments additionally
-    # allow only that branch (deployment branch rule), so the OIDC role cannot be assumed from another one.
-    if: vars.RELEASE_BRANCH != '' && github.ref == format('refs/heads/{0}', vars.RELEASE_BRANCH)
+    # Publishing is off until the repository is configured for AWS (repository variable RELEASE_ENABLED=true, see
+    # docs/aws/github.md) and happens only from main. The image-build and dev environments additionally allow only
+    # main (deployment branch rule), so the OIDC role cannot be assumed from another branch.
+    if: github.ref == 'refs/heads/main' && vars.RELEASE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     environment: image-build
     permissions:

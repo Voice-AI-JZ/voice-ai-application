@@ -134,7 +134,7 @@ jobs:
           retention-days: 7
 
   deploy-config:
-    name: Helm chart, GitOps tooling, workflows, scripts
+    name: Helm chart, workflows, scripts
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -160,11 +160,9 @@ jobs:
           tar -xzf kc.tgz kubeconform && tar -xzf al.tgz actionlint && sudo install kubeconform actionlint /usr/local/bin/ && rm -f kc.tgz al.tgz kubeconform actionlint
       - name: helm lint, render, kubeconform and checkov for dev, qa, staging, production
         run: bash deploy/scripts/validate-chart.sh
-      - name: chart invariants and GitOps tool tests
-        run: |
-          uv run --directory backend pytest -q -p no:cacheprovider ../deploy/helm/voiceai/tests ../gitops/nonprod/scripts/tests
-          cmp gitops/nonprod/scripts/releasectl.py gitops/production/scripts/releasectl.py
-          cmp gitops/nonprod/scripts/verification.py gitops/production/scripts/verification.py
+      # The GitOps tooling (releasectl, verification) is tested in the GitOps repositories' own validate workflows.
+      - name: chart invariants
+        run: uv run --directory backend pytest -q -p no:cacheprovider ../deploy/helm/voiceai/tests
       - name: actionlint and shellcheck
         run: |
           actionlint .github/workflows/*.yaml
@@ -204,7 +202,7 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
-          skip-dirs: backend/.venv,frontend/node_modules,infrastructure
+          skip-dirs: backend/.venv,frontend/node_modules
           trivyignores: .trivyignore
           version: v0.77.0
       - name: backend image (fixable CRITICAL vulnerabilities fail the build)

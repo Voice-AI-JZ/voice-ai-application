@@ -26,9 +26,9 @@ SECRET_KEY_ALIASES = {
     "ELEVEN_API_KEY_TTS": "ELEVEN_API_KEY",
 }
 
-# secrets.txt keys the application itself never reads: operator tooling uses them (the Grafana Cloud values are copied
-# into the Alloy collector's Secrets Manager secret by infrastructure/scripts/populate-secrets.sh; the old hosted
-# database URL is the pg_dump source of the cutover runbook, docs/aws/cutover.md).
+# secrets.txt keys the application itself never reads: the Grafana Cloud values are copied into the Alloy collector's
+# Secrets Manager secret by voice-ai-infrastructure/scripts/populate-secrets.sh, and POSTGRESS_DB_CONNECTION_STRING may
+# hold an external database URL for manual use. The check that every secrets.txt key loads into a setting skips them.
 OPERATOR_ONLY_KEYS = frozenset(
     {
         "POSTGRESS_DB_CONNECTION_STRING",

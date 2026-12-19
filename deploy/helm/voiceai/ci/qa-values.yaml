@@ -1,4 +1,4 @@
-# CI rendering values for qa (mirrors gitops/nonprod/environments/qa/values.yaml; placeholders, no secrets).
+# CI rendering values for qa (mirrors voice-ai-gitops-nonprod/environments/qa/values.yaml; placeholders, no secrets).
 environment: qa
 publicHost: qa.voiceai.example.com
 config:

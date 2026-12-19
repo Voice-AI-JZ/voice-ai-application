@@ -1,4 +1,4 @@
-# CI rendering values for production (mirrors gitops/production/environments/production/values.yaml).
+# CI rendering values for production (mirrors voice-ai-gitops-prod/environments/production/values.yaml).
 environment: production
 publicHost: voiceai.example.com
 config:

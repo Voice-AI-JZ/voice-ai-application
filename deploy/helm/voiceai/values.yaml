@@ -3,7 +3,7 @@
 # Never put secret values here: secrets come from AWS Secrets Manager through External Secrets (see externalSecrets).
 
 # Kubernetes resource names are voiceai-<component>; the EKS Pod Identity associations created by Terraform
-# (infrastructure/modules/app-environment) refer to the ServiceAccounts voiceai-api, voiceai-ingestion and
+# (voice-ai-infrastructure/modules/app-environment) refer to the ServiceAccounts voiceai-api, voiceai-ingestion and
 # voiceai-dispatcher, so keep this unchanged unless Terraform changes too.
 nameOverride: voiceai
 

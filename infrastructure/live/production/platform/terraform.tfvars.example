@@ -1,4 +1,0 @@
-# Copy to terraform.tfvars (git-ignored). Run from the VPC-connected runner or the admin host.
-aws_account_id        = "<production account id>"
-state_bucket          = "voiceai-production-tfstate-<production account id>"
-gitops_repository_url = "https://github.com/<github owner>/voiceai-gitops-production.git"
