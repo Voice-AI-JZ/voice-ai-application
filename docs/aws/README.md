@@ -8,10 +8,10 @@ first provisioning will be its first real test.
 ```mermaid
 flowchart TB
   subgraph GH[GitHub]
-    APP[application repo<br/>code · Dockerfiles · Helm chart · CI/release]
-    INFRA[voiceai-infrastructure<br/>Terraform]
-    GN[voiceai-gitops-nonprod]
-    GP[voiceai-gitops-production]
+    APP[voice-ai-app<br/>code · Dockerfiles · Helm chart · CI/release]
+    INFRA[voice-ai-infrastructure<br/>Terraform]
+    GN[voice-ai-gitops-nonprod]
+    GP[voice-ai-gitops-prod]
   end
   subgraph NP[AWS non-prod account]
     ECRN[(ECR non-prod)]
@@ -58,23 +58,30 @@ worker), `ingestion` (Celery), `dispatcher` (outbox), `alloy` (OTLP collector), 
 | Deployment verification and smoke tests | [verification.md](verification.md) |
 | Monitoring, alerting, Alloy | [observability.md](observability.md) |
 | Rollback, troubleshooting, disaster recovery | [runbooks.md](runbooks.md) |
-| Cutover from Railway/Vercel/Neon | [cutover.md](cutover.md) |
 | Costs | [cost.md](cost.md) |
 | Security and failure-mode review | [security.md](security.md) |
 | Future: KEDA, Karpenter, Argo Rollouts, Kargo | [future.md](future.md) |
-| What was built (file list) | [implementation-summary.md](implementation-summary.md) |
+| How it was built and verified (records) | [plan](../plan/aws-migration.md), [evidence](../verification/aws-migration.md), [report](../verification/aws-final-report.md), [file list](../verification/aws-implementation-summary.md) |
 
-## Repository structure (this workspace)
+## Repositories
+Four repositories, side by side in one local folder (paths in comments and docs such as
+`voice-ai-infrastructure/scripts/runner-setup.sh` refer to this layout):
 ```
-backend/  frontend/                application (+ Dockerfiles)
-deploy/helm/voiceai/               canonical Helm chart (+ ci/ values for 4 environments, tests/)
-deploy/scripts/validate-chart.sh   lint + render + kubeconform + checkov
-.github/workflows/                 ci.yaml, release.yaml
-infrastructure/                    → repository voiceai-infrastructure (Terraform, scripts, workflows)
-gitops/nonprod/                    → repository voiceai-gitops-nonprod
-gitops/production/                 → repository voiceai-gitops-production
-scripts/publish-repos.sh           creates the three repositories locally (no push)
+Voice-AI/
+├── voice-ai-app/                  application
+│   ├── backend/  frontend/        code and Dockerfiles
+│   ├── deploy/helm/voiceai/       canonical Helm chart (+ ci/ values for 4 environments, tests/)
+│   ├── deploy/scripts/            validate-chart.sh: lint + render + kubeconform + checkov
+│   ├── .github/workflows/         ci.yaml, release.yaml
+│   └── docs/aws/                  this operator guide
+├── voice-ai-infrastructure/       Terraform (modules/, live/<account>/<layer>), charts/platform-baseline,
+│                                  scripts/, workflows terraform-checks and terraform-deploy
+├── voice-ai-gitops-nonprod/       releases/, environments/{dev,qa,staging}, verifications/, bootstrap/, scripts/,
+│                                  workflows validate, promote, deployment-status
+└── voice-ai-gitops-prod/          the same for production, workflow promote-production
 ```
+Each is its own Git repository with its own history, CI and access rules; nothing is shared through the file system.
+`releasectl.py` and `verification.py` exist in both GitOps repositories as identical copies: change them together.
 
 ## First non-production environment (dev), step by step
 Overview only: [setup-guide.md](setup-guide.md) is the complete version (accounts, quotas, DNS, GitHub Apps and
@@ -84,21 +91,21 @@ Prerequisites: two AWS accounts, administrator access to the non-prod one (`aws 
 kubectl, the AWS CLI, `jq`, a GitHub organisation (or user) where you can create repositories and GitHub Apps,
 a DNS zone for `dev.<your domain>` (Route 53 recommended), a LiveKit Cloud project and provider keys for dev, a Grafana
 Cloud stack.
-1. **Repositories**: `scripts/publish-repos.sh ../repos <github owner> [@<code owner>]`; create the three
-   repositories on GitHub (visibility: [setup-guide.md](setup-guide.md) 0.3), push them, apply the branch protection
-   from [github.md](github.md).
-2. **Bootstrap**: in `voiceai-infrastructure`, fill `live/nonprod/bootstrap/terraform.tfvars`
+1. **Repositories**: create the three repositories on GitHub (visibility: [setup-guide.md](setup-guide.md) 0.3),
+   push the local `voice-ai-infrastructure`, `voice-ai-gitops-nonprod` and `voice-ai-gitops-prod`, apply the branch
+   protection from [github.md](github.md).
+2. **Bootstrap**: in `voice-ai-infrastructure`, fill `live/nonprod/bootstrap/terraform.tfvars`
    (from `.example`), then `scripts/bootstrap-account.sh nonprod <account id>`. Note the role ARNs and the bucket.
 3. **GitHub environments** of the infrastructure repository: `nonprod-plan`, `nonprod-apply` with `AWS_ACCOUNT_ID`,
    `AWS_REGION`, `TF_ROLE_ARN`, `TF_STATE_BUCKET`, `TF_VARS`, secret `TF_PLAN_ENCRYPTION_KEY` (`openssl rand -hex 32`).
 4. **Foundation**: Actions → *terraform-deploy* (nonprod, foundation) → review the plan → approve apply (~20 min).
    Outputs: cluster name, ECR URLs, CI role ARNs, admin/runner instance ids.
 5. **Runner**: `aws ssm start-session --target <ci_runner_instance_id>`; copy `scripts/runner-setup.sh` and run
-   `sudo bash runner-setup.sh nonprod <owner>/voiceai-infrastructure <runner version> <sha256>` (token from the
+   `sudo bash runner-setup.sh nonprod <owner>/voice-ai-infrastructure <runner version> <sha256>` (token from the
    repository settings; label `voiceai-vpc-nonprod`).
 6. **Platform**: *terraform-deploy* (nonprod, platform) — installs the controllers, Argo CD and the namespaces.
 7. **GitHub Apps**: create *voiceai-argocd-nonprod* (contents read, commit statuses write) and *voiceai-gitops-bot*
-   (contents write, pull requests write, commit statuses read); install them on `voiceai-gitops-nonprod`. Store the
+   (contents write, pull requests write, commit statuses read); install them on `voice-ai-gitops-nonprod`. Store the
    Argo CD App: `scripts/populate-secrets.sh <acct> platform argocd-repository app.env` and `… argocd-notifications …`
    (same App is fine), and `… platform grafana-cloud …`.
 8. **Data**: fill `TF_VARS["data-dev"]` (`public_host`, `smoke_account_email`, `route53_zone_id`, `state_bucket`,
@@ -106,13 +113,12 @@ Cloud stack.
 9. **Database roles**: on the admin host: `scripts/db-bootstrap.sh <acct> dev 80`.
 10. **Provider secrets**: `scripts/populate-secrets.sh <acct> dev livekit|providers|grafana-cloud <file>` ([secrets.md](secrets.md)).
 11. **GitOps values**: `terraform output helm_values` of data-dev → `environments/dev/values.yaml` in
-    `voiceai-gitops-nonprod` (bucket, certificate ARN, CIDRs, host); set `config.livekitUrl`; `smoke.enabled: false`
+    `voice-ai-gitops-nonprod` (bucket, certificate ARN, CIDRs, host); set `config.livekitUrl`; `smoke.enabled: false`
     until step 14 (the smoke test calls the public URL); PR → merge.
-12. **Argo CD**: on the admin host `bootstrap/apply.sh https://github.com/<owner>/voiceai-gitops-nonprod.git`.
+12. **Argo CD**: on the admin host `bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-nonprod.git`.
 13. **Application repository**: environments `image-build` and `dev` and the variables from [github.md](github.md);
-    set the repository variable `RELEASE_BRANCH` (here `feature/aws-cloud-native-migration`: `main` still deploys
-    Railway/Vercel); push a code change to that branch. The workflow builds, pushes, publishes the release to dev and
-    waits for `argocd/voiceai-dev`.
+    set the repository variable `RELEASE_ENABLED` to `true`; merge a code change into `main`. The workflow builds,
+    pushes, publishes the release to dev and waits for `argocd/voiceai-dev`.
 14. **DNS**: once the ALB exists, set `create_dns_record = true` for data-dev and apply again; then remove
     `smoke.enabled: false` (PR) so the next sync runs the smoke test.
 15. **LiveKit webhook**: `https://dev.<domain>/webhooks/livekit` with the dev project's API key.
@@ -120,13 +126,12 @@ Repeat 8–12 for qa and staging (namespaces already exist), then promote with t
 
 ## Promote a verified release to production
 1. Production account once: steps 2–12 with `production` (data-production; Applications from
-   `voiceai-gitops-production`), and re-apply non-prod foundation with
+   `voice-ai-gitops-prod`), and re-apply non-prod foundation with
    `production_promotion_role_arns = ["arn:aws:iam::<prod>:role/voiceai-production-image-promotion"]`.
 2. Make sure the release passed staging: `argocd/voiceai-staging` is green on the GitOps commit that deployed it.
-3. `voiceai-gitops-production` → Actions → *promote-production* (release id, change reference) → approve the
+3. `voice-ai-gitops-prod` → Actions → *promote-production* (release id, change reference) → approve the
    `production` environment (if your plan supports reviewers) → the job copies the images by digest and opens a PR.
 4. A release manager reviews and merges the PR; *deployment-status* waits for `argocd/voiceai-production`.
-5. Before the first production use: the cutover plan in [cutover.md](cutover.md).
 
 ## Remove everything again
 [setup-guide.md](setup-guide.md) section 11: unprotect the production ALB through GitOps, `teardown-workloads.sh` on

@@ -1,5 +1,11 @@
 # Implementation summary (branch `feature/aws-cloud-native-migration`, audited base `16dd6d1`)
 
+> **Record of 2026-12-18/19.** Written while the AWS deployment was built inside the application repository. Since
+> 2026-12-19, `infrastructure/`, `gitops/nonprod` and `gitops/production` are the separate repositories
+> `voice-ai-infrastructure`, `voice-ai-gitops-nonprod` and `voice-ai-gitops-prod`, releases publish from `main`
+> (`RELEASE_ENABLED`), and the cutover runbook was removed. Current state: [README](../../README.md),
+> [docs/aws](../aws/README.md).
+
 ## Application changes (behaviour)
 | File | Change | Why |
 |---|---|---|

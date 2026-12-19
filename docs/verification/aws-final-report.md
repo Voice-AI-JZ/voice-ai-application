@@ -1,5 +1,11 @@
 # Final implementation report — AWS cloud-native deployment
 
+> **Record of 2026-12-18/19.** Written while the AWS deployment was built inside the application repository. Since
+> 2026-12-19, `infrastructure/`, `gitops/nonprod` and `gitops/production` are the separate repositories
+> `voice-ai-infrastructure`, `voice-ai-gitops-nonprod` and `voice-ai-gitops-prod`, releases publish from `main`
+> (`RELEASE_ENABLED`), and the cutover runbook was removed. Current state: [README](../../README.md),
+> [docs/aws](../aws/README.md).
+
 Repository-level completion and cloud readiness are reported separately: **nothing was provisioned in AWS**. Every
 statement about AWS behaviour below is either validated locally (stated as such) or marked unverified.
 
@@ -23,7 +29,7 @@ write-only arguments rather than only by scripts (keeps them out of state while 
 module is written with provider resources (the community module lacks write-only AUTH tokens).
 
 ## 4. Files
-docs/aws/implementation-summary.md.
+docs/verification/aws-implementation-summary.md.
 
 ## 5. Application behaviour changes
 Release id in `/api/health` and telemetry; `/api/health/live`; configurable voice drain, DB pool sizes; TLS for the

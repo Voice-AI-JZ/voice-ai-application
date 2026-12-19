@@ -1,18 +1,19 @@
 # Architecture decision record — AWS cloud-native deployment
 
-Status: accepted for implementation on `feature/aws-cloud-native-migration` (2026-12-18). Each record states the context,
-the decision, the alternatives considered and the consequences. Deviations from the original specification are
-marked **Deviation**.
+Status: accepted (2026-12-18; ADR-01 updated 2026-12-19). Each record states the context, the decision, the
+alternatives considered and the consequences. Deviations from the original specification are marked **Deviation**.
 
 ## ADR-01 Three logical repositories, four physical ones
 **Context.** The specification asks for an application, an infrastructure and a GitOps repository, and requires that
-non-production automation can never write production desired state. **Decision.** Application repository (this one),
-`infrastructure/` (published as `voiceai-infrastructure`), and the GitOps repository split into
-`gitops/nonprod` (`voiceai-gitops-nonprod`) and `gitops/production` (`voiceai-gitops-production`).
+non-production automation can never write production desired state. **Decision.** Four separate Git repositories:
+`voice-ai-app` (this one), `voice-ai-infrastructure`, and the GitOps repository split into `voice-ai-gitops-nonprod`
+and `voice-ai-gitops-prod`. Locally they sit side by side in one folder; none contains another's code.
 **Alternatives.** One GitOps repository with CODEOWNERS on `environments/production`: the dev bot needs to push to `main`
 (dev is automatic), and a bot that may bypass `main` protection could also change production; path-scoped push rules
-exist only on some GitHub plans. **Consequences.** Two credential domains; the production repository has no bot that may
-push to `main`; tooling (`releasectl.py`, `verification.py`) is duplicated and CI checks the copies are identical.
+exist only on some GitHub plans. A monorepo for application and infrastructure: one set of write permissions for code,
+Terraform and deployments. **Consequences.** Two credential domains; the production repository has no bot that may
+push to `main`; tooling (`releasectl.py`, `verification.py`) is duplicated in the two GitOps repositories, each tests
+its copy, and a change must be made in both.
 **Deviation:** the "GitOps repository" is two repositories; the specification explicitly allows this refinement.
 
 ## ADR-02 Terraform layers and state boundaries
@@ -57,8 +58,8 @@ ones (docs/aws/cost.md) but give real data isolation.
 ## ADR-07 One backend image, one workload per process
 **Decision.** The existing single backend image (identical dependencies for all processes) runs as separate Deployments
 (api, voice, ingestion, dispatcher) and Jobs (migrations, smoke). `tini` is PID 1. The frontend is its own
-nginx-unprivileged image. Alloy is the pinned upstream image with the configuration in a ConfigMap (the Railway image
-with a baked config is removed). **Consequences.** Independent scaling, probes, grace periods and rollouts.
+nginx-unprivileged image. Alloy is the pinned upstream image with the configuration in a ConfigMap (no custom
+collector image to build). **Consequences.** Independent scaling, probes, grace periods and rollouts.
 
 ## ADR-08 Same-origin frontend with runtime configuration
 **Decision.** The ALB routes `/api`, `/ws` (exact) and `/webhooks` to FastAPI and everything else to the SPA; the bundle

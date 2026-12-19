@@ -1,7 +1,7 @@
 # Terraform: bootstrap, state, layers, workflows
 
 ## Layout
-`infrastructure/modules/*` are reusable modules; `infrastructure/live/<account>/<layer>` are root modules, each with
+`voice-ai-infrastructure/modules/*` are reusable modules; `voice-ai-infrastructure/live/<account>/<layer>` are root modules, each with
 `main.tf`, `variables.tf`, `outputs.tf`, `providers.tf`, `versions.tf`, `backend.tf`, `locals.tf`,
 `terraform.tfvars.example` and a committed `.terraform.lock.hcl` (linux_amd64, darwin_arm64, windows_amd64 hashes).
 Pinned: Terraform `>= 1.11, < 2` (CI uses 1.17.3), AWS provider 6.75.0, Helm provider 3.3.0, random 3.9.1, modules by

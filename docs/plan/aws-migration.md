@@ -1,5 +1,11 @@
 # AWS cloud-native migration: inventory, decisions, plan and acceptance criteria
 
+> **Record of 2026-12-18/19.** Written while the AWS deployment was built inside the application repository. Since
+> 2026-12-19, `infrastructure/`, `gitops/nonprod` and `gitops/production` are the separate repositories
+> `voice-ai-infrastructure`, `voice-ai-gitops-nonprod` and `voice-ai-gitops-prod`, releases publish from `main`
+> (`RELEASE_ENABLED`), and the cutover runbook was removed. Current state: [README](../../README.md),
+> [docs/aws](../aws/README.md).
+
 Scope: the branch
 `feature/aws-cloud-native-migration` is **AWS-only**: Railway, Vercel and Neon deployment configuration is removed from
 this branch. `main` keeps the Railway/Vercel production deployment untouched until an approved cutover.

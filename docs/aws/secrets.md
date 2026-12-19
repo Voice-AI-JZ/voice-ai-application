@@ -36,9 +36,9 @@ GRAFANA_CLOUD_OTLP_ENDPOINT=https://otlp-gateway-<region>.grafana.net/otlp
 GRAFANA_CLOUD_INSTANCE_ID=...
 GRAFANA_CLOUD_API_TOKEN=...
 EOF
-infrastructure/scripts/populate-secrets.sh <account-id> dev livekit ~/secure/secrets.dev.env
-infrastructure/scripts/populate-secrets.sh <account-id> dev providers ~/secure/secrets.dev.env
-infrastructure/scripts/populate-secrets.sh <account-id> dev grafana-cloud ~/secure/secrets.dev.env
+voice-ai-infrastructure/scripts/populate-secrets.sh <account-id> dev livekit ~/secure/secrets.dev.env
+voice-ai-infrastructure/scripts/populate-secrets.sh <account-id> dev providers ~/secure/secrets.dev.env
+voice-ai-infrastructure/scripts/populate-secrets.sh <account-id> dev grafana-cloud ~/secure/secrets.dev.env
 shred -u ~/secure/secrets.dev.env
 ```
 Use a separate LiveKit project (or at least separate API keys and a distinct `config.agentName`) per environment, and

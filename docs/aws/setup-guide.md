@@ -1,8 +1,10 @@
 # Setup guide: from empty AWS accounts to dev → qa → staging → production, then teardown
 
-This is the complete, ordered checklist for running this repository on real AWS for a limited time and removing it again afterwards. It links to the reference documents in this folder instead of
-repeating them. Nothing in this repository has been run against AWS yet: this is also the first real test of the
-Terraform, the chart and the workflows. Expect to fix small things on the way; section 13 lists the likely ones.
+This is the complete, ordered checklist for running the system (four repositories, section 4.1) on real AWS for a
+limited time and removing it again afterwards. It links to the reference
+documents in this folder instead of repeating them. Nothing has been run against AWS yet: this is also the first real
+test of the Terraform, the chart and the workflows. Expect to fix small things on the way; section 13 lists the likely
+ones.
 
 Each command block says where it runs:
 **[laptop]** = WSL Ubuntu on your computer, **[admin host]** / **[runner host]** = an SSM shell on that EC2
@@ -13,7 +15,6 @@ Placeholders used throughout (write your values down in a private note, not in a
 | Placeholder | Meaning | Example |
 |---|---|---|
 | `<owner>` | your GitHub user (or organisation) | `jdoe` |
-| `<app-repo>` | this repository's name | `Voice-call-AI-AgentAssist-Human-Forwarding--Python-React-Livekit-Deepgram-ElevanLabs` |
 | `<nonprod-id>` / `<prod-id>` | 12-digit AWS account ids | `111111111111` |
 | `<region>` | AWS region | `eu-central-1` (every default in the code assumes it) |
 | `<prod-zone>` | public DNS zone in the production account | `example.com` or `voiceai.example.com` |
@@ -21,9 +22,9 @@ Placeholders used throughout (write your values down in a private note, not in a
 | `<alerts-email>` | address for budget/alarm mails | a dedicated alias (it appears in public workflow logs, see 0.3) |
 | `<prefix>` | short prefix for GitHub App names (globally unique, max. 34 characters per name) | `jd` |
 
-Release branch: in this repository `main` still deploys the old Railway/Vercel stack, so AWS releases are built from
-**`feature/aws-cloud-native-migration`** (repository variable `RELEASE_BRANCH`, section 7.6). Never merge it into
-`main` while Railway should keep running: the image entrypoints changed.
+Repository names: `voice-ai-app`, `voice-ai-infrastructure`, `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod`
+(section 4.1). Releases are built from `main` of `voice-ai-app` once the repository variable `RELEASE_ENABLED` is set
+(section 7.6).
 
 ---
 
@@ -193,24 +194,37 @@ Inventory and rotation: [secrets.md](secrets.md).
 
 ## 4. GitHub
 
-### 4.1 Create the three repositories locally
-**[laptop]**
-```bash
-git clone https://github.com/<owner>/<app-repo>.git ~/app && cd ~/app
-git checkout feature/aws-cloud-native-migration
-scripts/publish-repos.sh ~/voiceai-repos <owner> @<owner>
-```
-The third argument puts you (instead of organisation teams) into the GitOps `CODEOWNERS`. From now on the three new
-repositories are the source of truth for infrastructure and GitOps; `infrastructure/` and `gitops/` in the
-application repository are the templates they came from.
+### 4.1 The four repositories
+| Repository | Contents |
+|---|---|
+| `voice-ai-app` | backend, frontend, Dockerfiles, Helm chart, `ci.yaml` and `release.yaml`, this documentation |
+| `voice-ai-infrastructure` | Terraform (`modules/`, `live/<account>/<layer>`), operator scripts, `terraform-checks` and `terraform-deploy` |
+| `voice-ai-gitops-nonprod` | release records and values of dev, qa and staging; `validate`, `promote`, `deployment-status` |
+| `voice-ai-gitops-prod` | the same for production; `validate`, `promote-production`, `deployment-status` |
 
-### 4.2 Create them on GitHub and push
-**[browser]** <https://github.com/new> three times — names `voiceai-infrastructure`, `voiceai-gitops-nonprod`,
-`voiceai-gitops-production`, owner `<owner>`, **Public** (0.3), no README/licence/.gitignore. Then **[laptop]**:
+Locally they sit side by side in one `Voice-AI` folder, each its own Git repository with its own history.
+
+**[browser]** If the application repository has another name on GitHub, rename it to `voice-ai-app`:
+`https://github.com/<owner>/<current name>/settings` → *General* → *Repository name* → **Rename**. GitHub redirects
+the old URLs; the READMEs of the other repositories link to the new one. Then point your clone at it:
+`git -C voice-ai-app remote set-url origin https://github.com/<owner>/voice-ai-app.git`. (If you keep another name, use
+it wherever this guide says `voice-ai-app`, including `application_repository` in 5.2.)
+
+### 4.2 Create the other three on GitHub and push them
+**[browser]** <https://github.com/new> three times — names `voice-ai-infrastructure`, `voice-ai-gitops-nonprod`,
+`voice-ai-gitops-prod`, owner `<owner>`, **Public** (0.3), no README/licence/.gitignore. Then, in the `Voice-AI` folder
+(Git Bash or the VS Code terminal):
 ```bash
-for r in voiceai-infrastructure voiceai-gitops-nonprod voiceai-gitops-production; do
-  git -C ~/voiceai-repos/$r remote add origin https://github.com/<owner>/$r.git
-  git -C ~/voiceai-repos/$r push -u origin main
+for r in voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; do
+  git -C "$r" remote get-url origin >/dev/null 2>&1 || git -C "$r" remote add origin "https://github.com/<owner>/$r.git"
+  git -C "$r" push -u origin main
+done
+```
+**[laptop]** a working copy in WSL for the commands of this guide, with the same layout:
+```bash
+mkdir -p ~/Voice-AI && cd ~/Voice-AI
+for r in voice-ai-app voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; do
+  git clone "https://github.com/<owner>/$r.git"
 done
 ```
 
@@ -227,10 +241,10 @@ done
 
 | App name | Contents | Pull requests | Commit statuses | Install on |
 |---|---|---|---|---|
-| `<prefix>-voiceai-gitops-bot` | Read and write | Read and write | Read-only | `voiceai-gitops-nonprod` |
-| `<prefix>-voiceai-prod-bot` | Read and write | Read and write | Read-only | `voiceai-gitops-production` **and** `voiceai-gitops-nonprod` (it reads the staging evidence) |
-| `<prefix>-voiceai-argocd-np` | Read-only | – | Read and write | `voiceai-gitops-nonprod` |
-| `<prefix>-voiceai-argocd-prod` | Read-only | – | Read and write | `voiceai-gitops-production` |
+| `<prefix>-voiceai-gitops-bot` | Read and write | Read and write | Read-only | `voice-ai-gitops-nonprod` |
+| `<prefix>-voiceai-prod-bot` | Read and write | Read and write | Read-only | `voice-ai-gitops-prod` **and** `voice-ai-gitops-nonprod` (it reads the staging evidence) |
+| `<prefix>-voiceai-argocd-np` | Read-only | – | Read and write | `voice-ai-gitops-nonprod` |
+| `<prefix>-voiceai-argocd-prod` | Read-only | – | Read and write | `voice-ai-gitops-prod` |
 
 After *Create GitHub App*: note the **App ID** (top of the App's page), *Private keys* → **Generate a private key**
 (a `.pem` downloads — move it to `~/secure/`), then *Install App* → your account → **Only select repositories** → the
@@ -258,10 +272,10 @@ chmod 600 ~/secure/*
 
 | Repository | Require a pull request | Required status checks | Bypass list |
 |---|---|---|---|
-| `voiceai-gitops-nonprod` | 1 approval, *Require review from Code Owners* | `validate` | the App `<prefix>-voiceai-gitops-bot` (mode *Always*: dev releases push to `main` directly); *Repository admin* (mode *For pull requests only*) |
-| `voiceai-gitops-production` | 1 approval, *Require review from Code Owners*; also **Require linear history** | `validate` | *Repository admin*, mode **For pull requests only** — nobody else, never *Always* |
-| `voiceai-infrastructure` | 0 approvals (you are the only author: you cannot approve your own pull requests) | `fmt, validate, tflint, checkov, shellcheck` | none |
-| application repository | target `feature/aws-cloud-native-migration` instead of the default branch; 0 approvals | `backend lint + tests`, `frontend typecheck + tests + build`, `Playwright end-to-end`, `Helm chart, GitOps tooling, workflows, scripts`, `images build + vulnerability, secret and config scans` | none |
+| `voice-ai-gitops-nonprod` | 1 approval, *Require review from Code Owners* | `validate` | the App `<prefix>-voiceai-gitops-bot` (mode *Always*: dev releases push to `main` directly); *Repository admin* (mode *For pull requests only*) |
+| `voice-ai-gitops-prod` | 1 approval, *Require review from Code Owners*; also **Require linear history** | `validate` | *Repository admin*, mode **For pull requests only** — nobody else, never *Always* |
+| `voice-ai-infrastructure` | 0 approvals (you are the only author: you cannot approve your own pull requests) | `fmt, validate, tflint, checkov, shellcheck` | none |
+| `voice-ai-app` | 0 approvals | `backend lint + tests`, `frontend typecheck + tests + build`, `Playwright end-to-end`, `Helm chart, workflows, scripts`, `images build + vulnerability, secret and config scans` | none |
 
 Status checks are selected by the job's display name (shown above). Promotion pull requests are opened by the bot
 Apps, so you approve them as the code owner like a release manager would. Your own pull requests (environment values,
@@ -278,10 +292,10 @@ Details: [terraform.md](terraform.md).
 ### 5.1 Non-prod and production
 **[laptop]**
 ```bash
-git clone https://github.com/<owner>/voiceai-infrastructure.git ~/infra && cd ~/infra
+cd ~/Voice-AI/voice-ai-infrastructure
 cp live/nonprod/bootstrap/terraform.tfvars.example live/nonprod/bootstrap/terraform.tfvars
 cp live/production/bootstrap/terraform.tfvars.example live/production/bootstrap/terraform.tfvars
-# edit both: aws_account_id, github_owner = "<owner>" (infrastructure_repository stays voiceai-infrastructure)
+# edit both: aws_account_id, github_owner = "<owner>" (infrastructure_repository stays voice-ai-infrastructure)
 
 aws sso login --profile voiceai-nonprod-admin
 AWS_PROFILE=voiceai-nonprod-admin scripts/bootstrap-account.sh nonprod <nonprod-id>
@@ -296,8 +310,8 @@ openssl rand -hex 32   # TF_PLAN_ENCRYPTION_KEY for production (a different valu
 Note per account: `state_bucket`, `terraform_plan_role_arn`, `terraform_apply_role_arn`. The script leaves
 `live/<account>/backend.hcl` (git-ignored) in your clone; you use it to read outputs of later layers.
 
-### 5.2 Environments of `voiceai-infrastructure`
-**[browser]** `https://github.com/<owner>/voiceai-infrastructure/settings/environments` → *New environment*:
+### 5.2 Environments of `voice-ai-infrastructure`
+**[browser]** `https://github.com/<owner>/voice-ai-infrastructure/settings/environments` → *New environment*:
 
 | Environment | Deployment branches | Required reviewers | Variables | Secret |
 |---|---|---|---|---|
@@ -313,14 +327,14 @@ jobs. Non-prod `TF_VARS` (JSON; layers you have not reached yet may stay in it �
   "foundation": {
     "aws_account_id": "<nonprod-id>",
     "github_owner": "<owner>",
-    "application_repository": "<app-repo>",
+    "application_repository": "voice-ai-app",
     "budget_alert_emails": ["<alerts-email>"],
     "break_glass_admin_role_arns": ["<non-prod Identity Center admin role ARN from 1.3>"]
   },
   "platform": {
     "aws_account_id": "<nonprod-id>",
     "state_bucket": "voiceai-nonprod-tfstate-<nonprod-id>",
-    "gitops_repository_url": "https://github.com/<owner>/voiceai-gitops-nonprod.git"
+    "gitops_repository_url": "https://github.com/<owner>/voice-ai-gitops-nonprod.git"
   },
   "data-dev": {
     "aws_account_id": "<nonprod-id>",
@@ -367,7 +381,7 @@ Production `TF_VARS`:
   "platform": {
     "aws_account_id": "<prod-id>",
     "state_bucket": "voiceai-production-tfstate-<prod-id>",
-    "gitops_repository_url": "https://github.com/<owner>/voiceai-gitops-production.git"
+    "gitops_repository_url": "https://github.com/<owner>/voice-ai-gitops-prod.git"
   },
   "data-production": {
     "aws_account_id": "<prod-id>",
@@ -384,14 +398,14 @@ The `smoke_account_email` is only a login name of the synthetic monitoring accou
 Every variable and its default: `live/<account>/<layer>/variables.tf`.
 
 ### 5.3 How to run a layer
-**[browser]** `https://github.com/<owner>/voiceai-infrastructure/actions/workflows/terraform-deploy.yaml` → *Run
+**[browser]** `https://github.com/<owner>/voice-ai-infrastructure/actions/workflows/terraform-deploy.yaml` → *Run
 workflow* → branch `main`, account, layer, operation `apply` → the *plan* job posts the plan in the run summary →
 read it → *Review deployments* → approve `<account>-apply` → the *apply* job applies exactly that plan (it refuses a
 plan older than two hours or made from another commit).
 
 **[laptop]** reading the outputs of a layer:
 ```bash
-cd ~/infra && git pull
+cd ~/Voice-AI/voice-ai-infrastructure && git pull
 AWS_PROFILE=voiceai-nonprod-admin terraform -chdir=live/nonprod/<layer> init -backend-config=../backend.hcl -reconfigure
 AWS_PROFILE=voiceai-nonprod-admin terraform -chdir=live/nonprod/<layer> output
 ```
@@ -409,17 +423,17 @@ and the runner host; expect several tens of minutes. Then read its outputs (5.3)
 1. **[browser]** runner version and checksum: <https://github.com/actions/runner/releases> → latest release → the
    SHA-256 of `actions-runner-linux-x64-<version>.tar.gz` from the release notes.
 2. **[browser]** registration token (valid one hour):
-   `https://github.com/<owner>/voiceai-infrastructure/settings/actions/runners/new?arch=x64&os=linux` → copy the value
+   `https://github.com/<owner>/voice-ai-infrastructure/settings/actions/runners/new?arch=x64&os=linux` → copy the value
    after `--token` (do not run GitHub's commands).
 3. **[laptop]** `aws ssm start-session --profile voiceai-nonprod-admin --region <region> --target <ci_runner_instance_id>`
    (or **[browser]** EC2 → Instances → the runner → *Connect* → *Session Manager*).
 4. **[runner host]**
    ```bash
    sudo -i
-   git clone https://github.com/<owner>/voiceai-infrastructure.git /root/infra
-   bash /root/infra/scripts/runner-setup.sh nonprod <owner>/voiceai-infrastructure <version> <sha256>   # paste the token
+   git clone https://github.com/<owner>/voice-ai-infrastructure.git /root/infra
+   bash /root/infra/scripts/runner-setup.sh nonprod <owner>/voice-ai-infrastructure <version> <sha256>   # paste the token
    ```
-5. **[browser]** `https://github.com/<owner>/voiceai-infrastructure/settings/actions/runners` shows the runner
+5. **[browser]** `https://github.com/<owner>/voice-ai-infrastructure/settings/actions/runners` shows the runner
    **Idle** with the label `voiceai-vpc-nonprod`.
 
 ### 6.3 Platform
@@ -433,7 +447,7 @@ platform run (teardown included). A stopped runner shows *Offline*; platform job
 ### 6.5 Platform secrets
 **[laptop]** (after the platform layer created the secret containers):
 ```bash
-cd ~/infra
+cd ~/Voice-AI/voice-ai-infrastructure
 for s in argocd-repository argocd-notifications grafana-cloud; do
   AWS_PROFILE=voiceai-nonprod-admin scripts/populate-secrets.sh <nonprod-id> platform $s ~/secure/argocd.nonprod.env
 done
@@ -461,7 +475,7 @@ done
 **[admin host]**:
 ```bash
 sudo -i
-git clone https://github.com/<owner>/voiceai-infrastructure.git /root/infra   # first time only
+git clone https://github.com/<owner>/voice-ai-infrastructure.git /root/infra   # first time only
 cd /root/infra && git pull && bash scripts/db-bootstrap.sh <nonprod-id> dev 80
 aws eks update-kubeconfig --name voiceai-nonprod --region <region>           # first time only
 kubectl get nodes
@@ -469,7 +483,7 @@ kubectl get nodes
 
 ### 7.4 GitOps values for dev
 **[laptop]** `terraform … -chdir=live/nonprod/data-dev output helm_values` (5.3). In a clone of
-`voiceai-gitops-nonprod`, on a branch, edit `environments/dev/values.yaml`:
+`voice-ai-gitops-nonprod`, on a branch, edit `environments/dev/values.yaml`:
 - every key from `helm_values` (`publicHost`, `config.s3Bucket`, `ingress.certificateArn`, `api.forwardedAllowIps`,
   the four `networkPolicy` CIDR lists);
 - `config.livekitUrl` = the dev LiveKit project URL;
@@ -483,28 +497,29 @@ Argo CD verdict that cannot come yet (nothing is deployed before the first relea
 ### 7.5 Argo CD applications
 **[admin host]**
 ```bash
-git clone https://github.com/<owner>/voiceai-gitops-nonprod.git /root/gitops-nonprod
-cd /root/gitops-nonprod && git pull && bootstrap/apply.sh https://github.com/<owner>/voiceai-gitops-nonprod.git
+git clone https://github.com/<owner>/voice-ai-gitops-nonprod.git /root/gitops-nonprod
+cd /root/gitops-nonprod && git pull && bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-nonprod.git
 kubectl -n argocd get applications      # dev/qa/staging: "path does not exist" until a release reaches them
 ```
 
 ### 7.6 Application repository settings
-**[browser]** `https://github.com/<owner>/<app-repo>/settings/environments`:
+**[browser]** `https://github.com/<owner>/voice-ai-app/settings/environments`:
 
 | Environment | Deployment branches | Variables | Secret |
 |---|---|---|---|
-| `image-build` | Selected: `feature/aws-cloud-native-migration` | `AWS_ACCOUNT_ID`=`<nonprod-id>`, `AWS_REGION`=`<region>`, `AWS_IMAGE_BUILD_ROLE_ARN`=`ci_role_arns["voiceai-nonprod-image-build"]`, `ECR_BACKEND_REPOSITORY`=`<nonprod-id>.dkr.ecr.<region>.amazonaws.com/voiceai/backend`, `ECR_FRONTEND_REPOSITORY`=`…/voiceai/frontend` | – |
-| `dev` | Selected: `feature/aws-cloud-native-migration` | `GITOPS_APP_ID`=gitops-bot App ID, `GITOPS_NONPROD_REPOSITORY_NAME`=`voiceai-gitops-nonprod` | `GITOPS_APP_PRIVATE_KEY`=the gitops-bot `.pem` content |
+| `image-build` | Selected: `main` | `AWS_ACCOUNT_ID`=`<nonprod-id>`, `AWS_REGION`=`<region>`, `AWS_IMAGE_BUILD_ROLE_ARN`=`ci_role_arns["voiceai-nonprod-image-build"]`, `ECR_BACKEND_REPOSITORY`=`<nonprod-id>.dkr.ecr.<region>.amazonaws.com/voiceai/backend`, `ECR_FRONTEND_REPOSITORY`=`…/voiceai/frontend` | – |
+| `dev` | Selected: `main` | `GITOPS_APP_ID`=gitops-bot App ID, `GITOPS_NONPROD_REPOSITORY_NAME`=`voice-ai-gitops-nonprod` | `GITOPS_APP_PRIVATE_KEY`=the gitops-bot `.pem` content |
 
-Repository variable (`https://github.com/<owner>/<app-repo>/settings/variables/actions`):
-`RELEASE_BRANCH` = `feature/aws-cloud-native-migration`. Until it is set, pushes run CI only.
+Repository variable (`https://github.com/<owner>/voice-ai-app/settings/variables/actions`):
+`RELEASE_ENABLED` = `true`. Until it is set, pushes to `main` run CI only.
 
 ### 7.7 First release
-The release starts on a push to the release branch that changes something outside `docs/`, `*.md`,
-`infrastructure/` and `gitops/` (an empty commit does not trigger a workflow with path filters). The usual way: **[laptop]** in `~/app`, a branch with a small visible change (e.g. a UI text) → pull request into
-`feature/aws-cloud-native-migration` → `ci` runs → merge. Then watch
-`https://github.com/<owner>/<app-repo>/actions/workflows/release.yaml`: CI on the merged commit → images (build once,
-Trivy, push with the commit SHA as immutable tag) → manifest → dev (commit to `voiceai-gitops-nonprod`, then waits
+The release starts on a push to `main` that changes something outside `docs/` and `*.md` (an empty commit does not
+trigger a workflow with path filters). The usual way: **[laptop]** in
+`~/Voice-AI/voice-ai-app`, a branch with a small visible change (e.g. a UI text) → pull request into `main` → `ci`
+runs → merge. Then watch
+`https://github.com/<owner>/voice-ai-app/actions/workflows/release.yaml`: CI on the merged commit → images (build once,
+Trivy, push with the commit SHA as immutable tag) → manifest → dev (commit to `voice-ai-gitops-nonprod`, then waits
 for Argo CD's commit status `argocd/voiceai-dev`). In Argo CD: PreSync migration Job → rollout → Healthy.
 Release ids look like `r<run number>-<sha7>`; note it.
 
@@ -519,8 +534,8 @@ Release ids look like `r<run number>-<sha7>`; note it.
 
 ### 7.9 LiveKit webhook
 **[browser]** LiveKit Cloud → project `voiceai-dev` → *Settings* → *Webhooks* → *Create new webhook*: URL
-`https://dev.<nonprod-zone>/webhooks/livekit`, signing API key = the dev key you stored. Try the app: the dev
-environment is seeded with the demo accounts (published passwords; dev only).
+`https://dev.<nonprod-zone>/webhooks/livekit`, signing API key = the dev key you stored. Try the app: dev and qa
+are seeded with the demo accounts (published passwords); staging and production are not.
 
 ---
 
@@ -529,11 +544,11 @@ For `qa`, then `staging`, repeat 7.1 (data layer), 7.2 (secrets file of that env
 (`db-bootstrap.sh <nonprod-id> qa 80`) and 7.4 (values of that environment, again with `smoke.enabled: false`).
 The Applications already exist.
 
-**[browser]** `voiceai-gitops-nonprod` environments (`…/settings/environments`): `promote-qa` and `promote-staging`
+**[browser]** `voice-ai-gitops-nonprod` environments (`…/settings/environments`): `promote-qa` and `promote-staging`
 (deployment branches: `main`; optional reviewer), each with variable `GITOPS_APP_ID` and secret
 `GITOPS_APP_PRIVATE_KEY` (gitops-bot App).
 
-Promote: `https://github.com/<owner>/voiceai-gitops-nonprod/actions/workflows/promote.yaml` → *Run workflow* →
+Promote: `https://github.com/<owner>/voice-ai-gitops-nonprod/actions/workflows/promote.yaml` → *Run workflow* →
 release id, target `qa`, reason → the workflow checks that the release is verified in dev and opens a pull request →
 approve and merge → Argo CD deploys qa. Then 7.8 for qa (`create_dns_record`, then re-enable the smoke test) and the
 qa LiveKit webhook. Same for `staging` (requires the release to be verified in qa).
@@ -564,25 +579,25 @@ Run `production` / `platform` / `apply` (on the production runner), then 6.4.
 2. 7.2 with `voiceai-production-admin`, `<prod-id>`, `production`, `~/secure/secrets.production.env`.
 3. **[admin host]** of production: `bash scripts/db-bootstrap.sh <prod-id> production 250`;
    `aws eks update-kubeconfig --name voiceai-production --region <region>`.
-4. `voiceai-gitops-production`: `environments/production/values.yaml` from
+4. `voice-ai-gitops-prod`: `environments/production/values.yaml` from
    `terraform … -chdir=live/production/data-production output helm_values`, the production LiveKit URL, and
    `enabled: false` under `smoke:` for the first deployment → pull request → approve → merge.
-5. **[admin host]** `git clone https://github.com/<owner>/voiceai-gitops-production.git /root/gitops-production &&
-   cd /root/gitops-production && bootstrap/apply.sh https://github.com/<owner>/voiceai-gitops-production.git`
+5. **[admin host]** `git clone https://github.com/<owner>/voice-ai-gitops-prod.git /root/gitops-production &&
+   cd /root/gitops-production && bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-prod.git`
 
 ### 9.6 Production GitOps repository settings
-**[browser]** `https://github.com/<owner>/voiceai-gitops-production/settings/environments`:
+**[browser]** `https://github.com/<owner>/voice-ai-gitops-prod/settings/environments`:
 
 | Environment | Deployment branches | Required reviewers | Variables | Secret |
 |---|---|---|---|---|
 | `production-read` | `main` | – | `PRODUCTION_BOT_APP_ID` | `PRODUCTION_BOT_PRIVATE_KEY` |
 | `production` | `main` | you | `AWS_ACCOUNT_ID`=`<prod-id>`, `AWS_REGION`, `AWS_PROMOTION_ROLE_ARN`=production `ci_role_arns["voiceai-production-image-promotion"]`, `ECR_BACKEND_REPOSITORY`=`<prod-id>.dkr.ecr.<region>.amazonaws.com/voiceai/backend`, `ECR_FRONTEND_REPOSITORY`=`…/voiceai/frontend`, `NONPROD_AWS_ACCOUNT_ID`=`<nonprod-id>`, `PRODUCTION_BOT_APP_ID` | `PRODUCTION_BOT_PRIVATE_KEY` |
 
-Repository variables (`…/settings/variables/actions`): `NONPROD_GITOPS_REPOSITORY`=`<owner>/voiceai-gitops-nonprod`,
-`NONPROD_GITOPS_REPOSITORY_NAME`=`voiceai-gitops-nonprod`.
+Repository variables (`…/settings/variables/actions`): `NONPROD_GITOPS_REPOSITORY`=`<owner>/voice-ai-gitops-nonprod`,
+`NONPROD_GITOPS_REPOSITORY_NAME`=`voice-ai-gitops-nonprod`.
 
 ### 9.7 Promote to production
-`https://github.com/<owner>/voiceai-gitops-production/actions/workflows/promote-production.yaml` → *Run workflow* →
+`https://github.com/<owner>/voice-ai-gitops-prod/actions/workflows/promote-production.yaml` → *Run workflow* →
 release id (verified in staging), reason → the job proves `argocd/voiceai-staging` = success for that release in the
 non-prod repository → **approve the `production` environment** → images are copied from non-prod ECR to production
 ECR by digest (`crane`), digests verified → a pull request with the release record → approve as code owner → merge
@@ -602,14 +617,15 @@ kubectl -n production exec -it deploy/voiceai-api -- python -m app.scripts.seed 
 kubectl -n production exec -it deploy/voiceai-api -- python -m app.scripts.set_password admin@egroup.demo
 ```
 (the accounts are listed in `backend/app/scripts/seed.py`). A real production would get its users through the
-operational process instead. Otherwise use staging for a demo call: it runs the same release.
+operational process instead. Otherwise use qa for a demo call: it is seeded and runs the same release (staging is
+not seeded either).
 
 ---
 
 ## 10. End-to-end check
 - [ ] `https://dev|qa|staging.<nonprod-zone>` and `https://app.<prod-zone>` load; `/api/health` shows the release id.
 - [ ] Argo CD: four Applications Synced/Healthy; the GitOps commits carry green `argocd/voiceai-<env>` statuses.
-- [ ] A test call in dev or staging: the agent joins, speaks, a handoff reaches a receptionist.
+- [ ] A test call in dev or qa (seeded): the agent joins, speaks, a handoff reaches a receptionist.
 - [ ] A document upload (S3) is searchable (ingestion worker, pgvector).
 - [ ] Grafana Cloud shows metrics, logs and traces per environment and release.
 - [ ] Budgets and alarms: SNS subscriptions confirmed.
@@ -631,7 +647,7 @@ host. Initial password: **[admin host]**
 Destroying in the wrong order leaves ALBs, volumes or namespaces that block the VPC and keep costing money.
 
 1. **Stop traffic**: end test calls; stop load tests.
-2. **Production ALB protection**: in `voiceai-gitops-production`, a pull request adding `deletionProtection: false`
+2. **Production ALB protection**: in `voice-ai-gitops-prod`, a pull request adding `deletionProtection: false`
    under the existing `ingress:` key of `environments/production/values.yaml` → merge (bypass, 4.5) → wait until Argo
    CD synced.
 3. **Workloads** (removes the ALBs and the retained Alloy volumes, then the Argo CD project):
@@ -650,7 +666,7 @@ Destroying in the wrong order leaves ALBs, volumes or namespaces that block the 
    non-prod.
 6. **Runners**: **[runner host]** `cd /home/runner/actions-runner && sudo ./svc.sh stop && sudo ./svc.sh uninstall &&
    sudo -u runner ./config.sh remove` (removal token from the runners page), or delete them under
-   `https://github.com/<owner>/voiceai-infrastructure/settings/actions/runners`.
+   `https://github.com/<owner>/voice-ai-infrastructure/settings/actions/runners`.
 7. **Foundations**: `allow_destroy` → apply → destroy: production first, then non-prod (EKS, nodes, VPC, NAT, ECR with
    its images, hosts, CI roles).
 8. **Check for leftovers** in both accounts, region `<region>` (all should be empty):
@@ -690,8 +706,8 @@ Bootstrap, zones, repositories, Apps and secrets files still exist. Make sure `a
    `environments/<env>/values.yaml` (with `smoke.enabled: false` again until DNS exists); in production remove the
    `ingress.deletionProtection: false` override.
 6. `bootstrap/apply.sh` on both admin hosts. The environments still point at the old releases, whose images were
-   deleted with ECR: their pods stay in `ImagePullBackOff` until a new release reaches them — push a change to the
-   release branch (7.7), then promote it qa → staging → production as before. The new release ids are higher, so the
+   deleted with ECR: their pods stay in `ImagePullBackOff` until a new release reaches them — merge a change into
+   `main` of `voice-ai-app` (7.7), then promote it qa → staging → production as before. The new release ids are higher, so the
    promotion order checks accept them.
 7. DNS records and smoke tests as in 7.8.
 
@@ -700,7 +716,7 @@ Bootstrap, zones, repositories, Apps and secrets files still exist. Make sure `a
 ## 13. Troubleshooting the first run
 | Symptom | Likely cause |
 |---|---|
-| `release` → *images*: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `application_repository`/`github_owner` in non-prod `TF_VARS.foundation` differ from the real names, or the job did not run in the `image-build` environment from the release branch |
+| `release` → *images*: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `application_repository`/`github_owner` in non-prod `TF_VARS.foundation` differ from the real names, or the job did not run in the `image-build` environment from `main` |
 | `terraform-deploy` platform job stays *Queued* | runner offline/stopped (6.4) or registered for the other account |
 | Plan fails: `TF_VARS has no entry for …` / destroy refused | the layer's key is missing in the **plan** environment's `TF_VARS`, or `allow_destroy` was not set/applied |
 | ACM certificate stays *Pending validation* | wrong `route53_zone_id`, or the zone is not delegated (section 2) |

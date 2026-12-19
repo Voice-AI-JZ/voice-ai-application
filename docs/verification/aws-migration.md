@@ -1,5 +1,11 @@
 # AWS migration — verification evidence
 
+> **Record of 2026-12-18/19.** Written while the AWS deployment was built inside the application repository. Since
+> 2026-12-19, `infrastructure/`, `gitops/nonprod` and `gitops/production` are the separate repositories
+> `voice-ai-infrastructure`, `voice-ai-gitops-nonprod` and `voice-ai-gitops-prod`, releases publish from `main`
+> (`RELEASE_ENABLED`), and the cutover runbook was removed. Current state: [README](../../README.md),
+> [docs/aws](../aws/README.md).
+
 Acceptance criteria: [docs/plan/aws-migration.md §4](../plan/aws-migration.md) (frozen). This file records what was run,
 on what, and the actual result. "Not run" and "blocked" are stated as such; nothing here was verified against real AWS
 resources unless a line says so.
@@ -219,7 +225,7 @@ Trivy `fs --scanners secret` over a snapshot of every tracked and new file (517 
 | AC-14 no secrets | met |
 | AC-15 regression | met |
 
-Cloud readiness is separate from this: nothing was provisioned; docs/aws/final-report.md §15 lists what only a real AWS
+Cloud readiness is separate from this: nothing was provisioned; docs/verification/aws-final-report.md §15 lists what only a real AWS
 run can verify.
 
 ## Addendum 2026-12-19: preparing a real run and a teardown
@@ -243,3 +249,29 @@ Changes (commit "Prepare a real AWS run and a clean teardown" and the setup guid
 | `publish-repos.sh /tmp/x example-user @example-user` | CODEOWNERS entries become `@example-user`, Application repoURLs filled |
 
 Not executed: the destroy path itself (it needs real resources), the workflows on GitHub.
+
+## Addendum 2026-12-19 (later): four separate repositories, releases from main
+The previous hosting moved to its own branch, so `main` becomes the AWS line and the repository is AWS-only.
+`infrastructure/`, `gitops/nonprod` and `gitops/production` were split out with their history (`git subtree split`)
+into the repositories `voice-ai-infrastructure`, `voice-ai-gitops-nonprod` and `voice-ai-gitops-prod`; the
+application repository is `voice-ai-app`. Locally the four sit side by side in one `Voice-AI` folder. Repository
+names, Terraform defaults (`infrastructure_repository`, GitOps repository names), Argo CD repoURLs and every
+cross-repository path were renamed; the GitOps `CODEOWNERS` name the repository owner; `publish-repos.sh` is gone.
+The release workflow is back to `main` with `RELEASE_ENABLED` (the `RELEASE_BRANCH` workaround existed only while
+`main` served the previous hosting). The application CI no longer runs the GitOps tool tests (each GitOps repository's
+`validate` runs them); the identical-copy check of `releasectl.py`/`verification.py` is now a documented rule.
+Operator documentation without the previous platforms: the cutover runbook was removed, and the migration report
+and file list moved here (`aws-final-report.md`, `aws-implementation-summary.md`).
+
+| Check | Result |
+|---|---|
+| infrastructure: `terraform fmt -check -recursive`; `terraform validate` on 12 modules + 10 roots | clean; all valid |
+| infrastructure: `tflint --recursive`, `shellcheck scripts/*.sh`, `actionlint`, `helm lint charts/platform-baseline` | 0 issues; clean; clean; 0 failed |
+| GitOps non-prod and production: `pytest scripts/tests`, `scripts/validate.sh`, `shellcheck`, `actionlint` | 12 + 12 passed; valid (kubeconform not installed locally: skipped); clean; clean |
+| `cmp` of `releasectl.py` and `verification.py` across the two GitOps repositories | identical |
+| application: `ruff check` + `ruff format --check`; `pytest deploy/helm/voiceai/tests`; `tests/unit/test_config.py` | clean; 67 passed; 12 passed (with the real `secrets.txt` at its new place) |
+| application: `actionlint .github/workflows/*.yaml`, `shellcheck scripts/*.sh deploy/scripts/*.sh` | clean |
+| `git grep -i 'railway\|vercel\|neon'` outside the dated records (`docs/plan`, `docs/verification`, `docs/features`, `NEW-FIXES.md`) | no matches |
+
+Not executed: the full backend suite (needs the Docker Postgres/Redis, which were not running; no application code
+changed), the workflows on GitHub.

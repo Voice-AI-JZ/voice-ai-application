@@ -1,27 +1,28 @@
 # GitHub repositories, environments and authorization
 
 ## Repositories
-| Repository | From this workspace | Visibility | Protection of the release branch |
-|---|---|---|---|
-| application (this one) | repository root | as today (public) | PR + required CI checks; no force push. Release branch = repository variable `RELEASE_BRANCH` (`feature/aws-cloud-native-migration` while `main` still deploys Railway/Vercel) |
-| `voiceai-infrastructure` | `infrastructure/` | see below | PR + 1 review (a team; 0 for a single maintainer) + required check `fmt, validate, tflint, checkov, shellcheck`; no bypass |
-| `voiceai-gitops-nonprod` | `gitops/nonprod/` | see below | PR + required check `validate`; CODEOWNERS review; **bypass for the GitOps bot App only** (dev deployments push to `main`) |
-| `voiceai-gitops-production` | `gitops/production/` | see below | PR + required check `validate` + CODEOWNERS review (release managers); **no bypass for anyone**, no force push, linear history |
+| Repository | Visibility | Protection of `main` |
+|---|---|---|
+| `voice-ai-app` | public | PR + required CI checks; no force push. `main` is the release branch |
+| `voice-ai-infrastructure` | see below | PR + 1 review (a team; 0 for a single maintainer) + required check `fmt, validate, tflint, checkov, shellcheck`; no bypass |
+| `voice-ai-gitops-nonprod` | see below | PR + required check `validate`; CODEOWNERS review; **bypass for the GitOps bot App only** (dev deployments push to `main`) |
+| `voice-ai-gitops-prod` | see below | PR + required check `validate` + CODEOWNERS review (release managers); **no bypass for anyone**, no force push, linear history |
+
+Locally the four repositories sit side by side in one folder ([README.md](README.md#repositories)).
 
 Visibility: private repositories are the production default when the plan supports their protections (next
 section). For a single maintainer on GitHub Free, public repositories are what makes environment reviewers and
 rulesets available; the trade-offs and the self-hosted-runner mitigations are in [setup-guide.md](setup-guide.md) 0.3.
 
-`scripts/publish-repos.sh <target-dir> <owner> [@<code owner>]` creates the three repositories' initial commits from
-the directories above (it does not push; add the remotes yourself). `CODEOWNERS` names the teams
-`@<owner>/voiceai-platform` and `@<owner>/voiceai-release-managers`, which exist only in an organisation; for a
-personal account pass `@<your user>` as the third argument.
+`CODEOWNERS` in the GitOps repositories names the repository owner (a single maintainer). In an organisation, name
+teams instead, for example `@<org>/voiceai-platform` for everything and `@<org>/voiceai-release-managers` for
+`/environments/` of `voice-ai-gitops-prod`.
 
 ## GitHub Apps (cross-repository automation; GITHUB_TOKEN cannot write to another repository)
 | App | Installed on | Permissions | Used by |
 |---|---|---|---|
-| **voiceai-gitops-bot** | `voiceai-gitops-nonprod` | contents: write, pull requests: write, commit statuses: read | app release workflow (dev), non-prod promote workflow |
-| **voiceai-production-bot** | `voiceai-gitops-production`; `voiceai-gitops-nonprod` (read only, see note) | contents: write, pull requests: write, commit statuses: read | production promote workflow (tokens are minted per job with the minimum permission and repository) |
+| **voiceai-gitops-bot** | `voice-ai-gitops-nonprod` | contents: write, pull requests: write, commit statuses: read | app release workflow (dev), non-prod promote workflow |
+| **voiceai-production-bot** | `voice-ai-gitops-prod`; `voice-ai-gitops-nonprod` (read only, see note) | contents: write, pull requests: write, commit statuses: read | production promote workflow (tokens are minted per job with the minimum permission and repository) |
 | **voiceai-argocd-nonprod** / **-production** | the matching GitOps repository | contents: read, commit statuses: write | Argo CD repository credentials and Notifications (stored in `voiceai/platform/argocd-*`) |
 
 Note: App permissions are per App, not per installation. The production bot could request a write token for the
@@ -31,10 +32,10 @@ non-prod repository; that cannot touch production. Use a separate read-only App 
 ### Application repository
 | Environment | Protection | Variables | Secrets |
 |---|---|---|---|
-| `image-build` | deployment branches: the release branch only | `AWS_ACCOUNT_ID` (non-prod), `AWS_REGION`, `AWS_IMAGE_BUILD_ROLE_ARN`, `ECR_BACKEND_REPOSITORY`, `ECR_FRONTEND_REPOSITORY` | – |
-| `dev` | deployment branches: the release branch only | `GITOPS_APP_ID`, `GITOPS_NONPROD_REPOSITORY_NAME` | `GITOPS_APP_PRIVATE_KEY` |
-Repository variable: `RELEASE_BRANCH` (until it is set, the release workflow runs CI only, and only pushes to that
-branch publish). The `release.yaml` push trigger lists the candidate branches (`main`, `feature/aws-cloud-native-migration`).
+| `image-build` | deployment branches: `main` only | `AWS_ACCOUNT_ID` (non-prod), `AWS_REGION`, `AWS_IMAGE_BUILD_ROLE_ARN`, `ECR_BACKEND_REPOSITORY`, `ECR_FRONTEND_REPOSITORY` | – |
+| `dev` | deployment branches: `main` only | `GITOPS_APP_ID`, `GITOPS_NONPROD_REPOSITORY_NAME` | `GITOPS_APP_PRIVATE_KEY` |
+
+Repository variable: `RELEASE_ENABLED` = `true` (until it is set, a push to `main` runs CI only and publishes nothing).
 
 ### Infrastructure repository
 | Environment | Protection | Variables | Secrets |
@@ -67,7 +68,7 @@ From GitHub's "Deployments and environments" reference
 - Organisation-level runner groups (limiting which repositories/workflows use the VPC runner) need an organisation.
 
 If the production GitOps repository is private and the plan is not Enterprise, the `production` environment cannot
-require a reviewer. The enforced control is then the **pull request review** on `voiceai-gitops-production`
+require a reviewer. The enforced control is then the **pull request review** on `voice-ai-gitops-prod`
 (branch protection with CODEOWNERS, no bypass) — the promotion workflow only *opens* the pull request, and Argo CD
 deploys only what is merged. Copying images into production ECR before that review is harmless (nothing runs them).
 Permission to *trigger* `promote-production` (write access) is therefore separate from permission to *authorize*
@@ -75,7 +76,7 @@ a deployment (CODEOWNERS approval); give the release-manager team the latter onl
 
 ## Self-hosted runner rules
 - One runner instance per account, registered to the infrastructure repository with
-  `infrastructure/scripts/runner-setup.sh <nonprod|production> …`. It carries exactly one label,
+  `voice-ai-infrastructure/scripts/runner-setup.sh <nonprod|production> …`. It carries exactly one label,
   `voiceai-vpc-<account>` (no default labels), and only *terraform-deploy*'s `platform` jobs of that account ask for
   it, so a production job can never run on the non-prod runner or the other way round.
 - GitHub: self-hosted runners "should almost never be used for public repositories". If the infrastructure repository

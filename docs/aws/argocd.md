@@ -1,7 +1,7 @@
 # Argo CD: bootstrap, access, GitOps repository setup
 
 ## Installation (Terraform, platform layer)
-`infrastructure/modules/eks-platform` installs the `argo/argo-cd` chart 10.20.12 (Argo CD v3.6) into `argocd`:
+`voice-ai-infrastructure/modules/eks-platform` installs the `argo/argo-cd` chart 10.20.12 (Argo CD v3.6) into `argocd`:
 ClusterIP only, server-side diff, no Dex (no SSO yet), RBAC default "no access", Notifications with the GitHub commit
 status templates (`argocd-values.yaml`), production with two replicas and redis-ha. Repository and notification
 credentials are synced by External Secrets from `voiceai/platform/argocd-repository` and `…-notifications`
@@ -24,16 +24,16 @@ platform team gets the admin group; deployments happen through Git, so nobody ne
 ## Bootstrap the applications (once per cluster, and whenever bootstrap/ changes)
 ```bash
 # on the admin host, kubectl context of the cluster
-git clone https://github.com/<owner>/voiceai-gitops-nonprod.git && cd voiceai-gitops-nonprod
-bootstrap/apply.sh https://github.com/<owner>/voiceai-gitops-nonprod.git
+git clone https://github.com/<owner>/voice-ai-gitops-nonprod.git && cd voice-ai-gitops-nonprod
+bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-nonprod.git
 ```
 It replaces the `OWNER` placeholder, shows a server-side diff, asks for confirmation and applies: the AppProject
 (`voiceai-nonprod` or `voiceai-production`), the locked `default` project and the Applications. These objects are not
 synced from Git: changing what Argo CD may deploy requires cluster-admin, not repository write access.
 
 ## GitOps repository setup
-1. Publish (`scripts/publish-repos.sh <dir> <owner> [@<code owner>]`), protect `main` (docs/aws/github.md); CODEOWNERS
-   names organisation teams unless a code owner is given.
+1. Create the repository on GitHub, push the local `voice-ai-gitops-nonprod` (or `voice-ai-gitops-prod`), protect
+   `main` ([github.md](github.md)); `CODEOWNERS` names the repository owner.
 2. Fill `environments/<env>/values.yaml` from `terraform output helm_values` of `data-<env>`; the first release creates
    `chart/` and `release.values.yaml`. Until then the Application reports that the path does not exist — expected.
 3. Install the GitHub Apps (Argo CD read + statuses; release bot) and populate the platform secrets.
