@@ -303,3 +303,10 @@ cross-repository path in the four repositories follows (this record and the plan
 | infrastructure: `terraform fmt -check -recursive`, `terraform validate` of the changed modules and roots, `actionlint`, `shellcheck scripts/*.sh` | clean; valid; clean; clean |
 
 Not executed: a run against a real account (none provisioned).
+
+### First workflow runs on GitHub (2026-12-19, organisation `Voice-AI-JZ`, all four repositories public)
+| Repository | First run | Fix | Run after the fix |
+|---|---|---|---|
+| `voice-ai-infrastructure` | `terraform-checks` failed: `init -lockfile=readonly` in reusable modules, which commit no lock file | modules initialise without `-lockfile=readonly`; roots keep it | `terraform-checks` success, incl. *populate_secrets.py tests*: 23 tests OK (the POSIX test runs on Linux) |
+| `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod` | `validate` failed: `checkov==3.4.15` (packaging < 24) and `pytest==9.2.0` (packaging ≥ 24) in one `pip install` | checkov in its own virtualenv, only its entry point on the PATH | `validate` success (tool tests, render + kubeconform + checkov, shellcheck) |
+| `voice-ai-application` | `ci` / `release`: *Playwright end-to-end* failed: `scripts/wait-stack.sh` not executable | executable bit on `scripts/wait-stack.sh` and `scripts/stop-stack.sh` | `ci` success (all five jobs); `release` success with `images`, `manifest`, `dev` skipped (`RELEASE_ENABLED` not set) |
