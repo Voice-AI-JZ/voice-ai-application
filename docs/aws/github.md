@@ -3,7 +3,7 @@
 ## Repositories
 | Repository | Visibility | Protection of `main` |
 |---|---|---|
-| `voice-ai-app` | public | PR + required CI checks; no force push. `main` is the release branch |
+| `voice-ai-application` | public | PR + required CI checks; no force push. `main` is the release branch |
 | `voice-ai-infrastructure` | see below | PR + 1 review (a team; 0 for a single maintainer) + required check `fmt, validate, tflint, checkov, shellcheck`; no bypass |
 | `voice-ai-gitops-nonprod` | see below | PR + required check `validate`; CODEOWNERS review; **bypass for the GitOps bot App only** (dev deployments push to `main`) |
 | `voice-ai-gitops-prod` | see below | PR + required check `validate` + CODEOWNERS review (release managers); **no bypass for anyone**, no force push, linear history |

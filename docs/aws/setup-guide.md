@@ -22,8 +22,8 @@ Placeholders used throughout (write your values down in a private note, not in a
 | `<alerts-email>` | address for budget/alarm mails | a dedicated alias (it appears in public workflow logs, see 0.3) |
 | `<prefix>` | short prefix for GitHub App names (globally unique, max. 34 characters per name) | `jd` |
 
-Repository names: `voice-ai-app`, `voice-ai-infrastructure`, `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod`
-(section 4.1). Releases are built from `main` of `voice-ai-app` once the repository variable `RELEASE_ENABLED` is set
+Repository names: `voice-ai-application`, `voice-ai-infrastructure`, `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod`
+(section 4.1). Releases are built from `main` of `voice-ai-application` once the repository variable `RELEASE_ENABLED` is set
 (section 7.6).
 
 ---
@@ -197,7 +197,7 @@ Inventory and rotation: [secrets.md](secrets.md).
 ### 4.1 The organisation and the four repositories
 | Repository | Contents |
 |---|---|
-| `voice-ai-app` | backend, frontend, Dockerfiles, Helm chart, `ci.yaml` and `release.yaml`, this documentation |
+| `voice-ai-application` | backend, frontend, Dockerfiles, Helm chart, `ci.yaml` and `release.yaml`, this documentation |
 | `voice-ai-infrastructure` | Terraform (`modules/`, `live/<account>/<layer>`), operator scripts, `terraform-checks` and `terraform-deploy` |
 | `voice-ai-gitops-nonprod` | release records and values of dev, qa and staging; `validate`, `promote`, `deployment-status` |
 | `voice-ai-gitops-prod` | the same for production; `validate`, `promote-production`, `deployment-status` |
@@ -219,17 +219,17 @@ side by side in one `Voice-AI` folder, each its own Git repository with its own 
 
 **[browser]** the application repository, if it exists under another account (for example your personal one):
 - **transfer** it: `https://github.com/<user>/<name>/settings` → *Danger Zone* → **Transfer ownership** → `<owner>`;
-  then *General* → *Repository name* → `voice-ai-app`. GitHub redirects the old URLs. Integrations installed on the
+  then *General* → *Repository name* → `voice-ai-application`. GitHub redirects the old URLs. Integrations installed on the
   old account (deployment platforms, for example) lose access until they are granted access to the organisation; or
-- leave it there and create an empty `voice-ai-app` in the organisation together with the other three (4.2).
+- leave it there and create an empty `voice-ai-application` in the organisation together with the other three (4.2).
 
 Either way, point your clone at the organisation:
-`git -C voice-ai-app remote set-url origin https://github.com/<owner>/voice-ai-app.git`. (If you choose another name,
-use it wherever this guide says `voice-ai-app`, including `application_repository` in 5.2.)
+`git -C voice-ai-application remote set-url origin https://github.com/<owner>/voice-ai-application.git`. (If you choose another name,
+use it wherever this guide says `voice-ai-application`, including `application_repository` in 5.2.)
 
 ### 4.2 Create the repositories in the organisation and push them
 **[browser]** `https://github.com/organizations/<owner>/repositories/new` for each repository that does not exist yet —
-`voice-ai-infrastructure`, `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod` (and `voice-ai-app` if you did not
+`voice-ai-infrastructure`, `voice-ai-gitops-nonprod`, `voice-ai-gitops-prod` (and `voice-ai-application` if you did not
 transfer it) — **Public** (0.3), no README/licence/.gitignore. Then each repository → *Settings* → *Collaborators and
 teams* → *Add teams*: `voiceai-platform` with **Write** on all four, `voiceai-release-managers` with **Write** on
 `voice-ai-gitops-prod` (`CODEOWNERS` ignores teams without write access). Then, in the `Voice-AI` folder (Git Bash or
@@ -239,7 +239,7 @@ for r in voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; d
   git -C "$r" remote get-url origin >/dev/null 2>&1 || git -C "$r" remote add origin "https://github.com/<owner>/$r.git"
   git -C "$r" push -u origin main
 done
-git -C voice-ai-app push -u origin main    # only if voice-ai-app is a new, empty repository
+git -C voice-ai-application push -u origin main    # only if voice-ai-application is a new, empty repository
 ```
 The first pushes run each repository's checks on GitHub (CI, `terraform-checks` static checks, `validate`); none of
 them needs AWS. The release workflow runs CI only until `RELEASE_ENABLED` is set (7.6).
@@ -247,7 +247,7 @@ them needs AWS. The release workflow runs CI only until `RELEASE_ENABLED` is set
 **[laptop]** a working copy in WSL for the commands of this guide, with the same layout:
 ```bash
 mkdir -p ~/Voice-AI && cd ~/Voice-AI
-for r in voice-ai-app voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; do
+for r in voice-ai-application voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; do
   git clone "https://github.com/<owner>/$r.git"
 done
 ```
@@ -301,7 +301,7 @@ chmod 600 ~/secure/*
 | `voice-ai-gitops-nonprod` | 1 approval, *Require review from Code Owners* | `validate` | the App `<prefix>-voiceai-gitops-bot` (mode *Always*: dev releases push to `main` directly); *Repository admin* (mode *For pull requests only*) |
 | `voice-ai-gitops-prod` | 1 approval, *Require review from Code Owners*; also **Require linear history** | `validate` | *Repository admin*, mode **For pull requests only** — nobody else, never *Always* |
 | `voice-ai-infrastructure` | 0 approvals (you are the only author: you cannot approve your own pull requests) | `fmt, validate, tflint, checkov, shellcheck` | none |
-| `voice-ai-app` | 0 approvals | `backend lint + tests`, `frontend typecheck + tests + build`, `Playwright end-to-end`, `Helm chart, workflows, scripts`, `images build + vulnerability, secret and config scans` | none |
+| `voice-ai-application` | 0 approvals | `backend lint + tests`, `frontend typecheck + tests + build`, `Playwright end-to-end`, `Helm chart, workflows, scripts`, `images build + vulnerability, secret and config scans` | none |
 
 Status checks are selected by the job's display name (shown above). Promotion pull requests are opened by the bot
 Apps, so you approve them as the code owner like a release manager would. Your own pull requests (environment values,
@@ -354,7 +354,7 @@ jobs. Non-prod `TF_VARS` (JSON; layers you have not reached yet may stay in it �
   "foundation": {
     "aws_account_id": "<nonprod-id>",
     "github_owner": "<owner>",
-    "application_repository": "voice-ai-app",
+    "application_repository": "voice-ai-application",
     "budget_alert_emails": ["<alerts-email>"],
     "break_glass_admin_role_arns": ["<non-prod Identity Center admin role ARN from 1.3>"]
   },
@@ -530,22 +530,22 @@ kubectl -n argocd get applications      # dev/qa/staging: "path does not exist" 
 ```
 
 ### 7.6 Application repository settings
-**[browser]** `https://github.com/<owner>/voice-ai-app/settings/environments`:
+**[browser]** `https://github.com/<owner>/voice-ai-application/settings/environments`:
 
 | Environment | Deployment branches | Variables | Secret |
 |---|---|---|---|
 | `image-build` | Selected: `main` | `AWS_ACCOUNT_ID`=`<nonprod-id>`, `AWS_REGION`=`<region>`, `AWS_IMAGE_BUILD_ROLE_ARN`=`ci_role_arns["voiceai-nonprod-image-build"]`, `ECR_BACKEND_REPOSITORY`=`<nonprod-id>.dkr.ecr.<region>.amazonaws.com/voiceai/backend`, `ECR_FRONTEND_REPOSITORY`=`…/voiceai/frontend` | – |
 | `dev` | Selected: `main` | `GITOPS_APP_ID`=gitops-bot App ID, `GITOPS_NONPROD_REPOSITORY_NAME`=`voice-ai-gitops-nonprod` | `GITOPS_APP_PRIVATE_KEY`=the gitops-bot `.pem` content |
 
-Repository variable (`https://github.com/<owner>/voice-ai-app/settings/variables/actions`):
+Repository variable (`https://github.com/<owner>/voice-ai-application/settings/variables/actions`):
 `RELEASE_ENABLED` = `true`. Until it is set, pushes to `main` run CI only.
 
 ### 7.7 First release
 The release starts on a push to `main` that changes something outside `docs/` and `*.md` (an empty commit does not
 trigger a workflow with path filters). The usual way: **[laptop]** in
-`~/Voice-AI/voice-ai-app`, a branch with a small visible change (e.g. a UI text) → pull request into `main` → `ci`
+`~/Voice-AI/voice-ai-application`, a branch with a small visible change (e.g. a UI text) → pull request into `main` → `ci`
 runs → merge. Then watch
-`https://github.com/<owner>/voice-ai-app/actions/workflows/release.yaml`: CI on the merged commit → images (build once,
+`https://github.com/<owner>/voice-ai-application/actions/workflows/release.yaml`: CI on the merged commit → images (build once,
 Trivy, push with the commit SHA as immutable tag) → manifest → dev (commit to `voice-ai-gitops-nonprod`, then waits
 for Argo CD's commit status `argocd/voiceai-dev`). In Argo CD: PreSync migration Job → rollout → Healthy.
 Release ids look like `r<run number>-<sha7>`; note it.
@@ -734,7 +734,7 @@ Bootstrap, zones, repositories, Apps and secrets files still exist. Make sure `a
    `ingress.deletionProtection: false` override.
 6. `bootstrap/apply.sh` on both admin hosts. The environments still point at the old releases, whose images were
    deleted with ECR: their pods stay in `ImagePullBackOff` until a new release reaches them — merge a change into
-   `main` of `voice-ai-app` (7.7), then promote it qa → staging → production as before. The new release ids are higher, so the
+   `main` of `voice-ai-application` (7.7), then promote it qa → staging → production as before. The new release ids are higher, so the
    promotion order checks accept them.
 7. DNS records and smoke tests as in 7.8.
 

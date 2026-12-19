@@ -13,7 +13,7 @@ repositories, and GitHub Actions authenticates to AWS with OIDC (no access keys 
 The system is four repositories. Locally they sit side by side in one folder:
 ```
 Voice-AI/
-├── voice-ai-app/               this repository: backend, frontend, Dockerfiles, Helm chart, CI and release, docs
+├── voice-ai-application/       this repository: backend, frontend, Dockerfiles, Helm chart, CI and release, docs
 ├── voice-ai-infrastructure/    Terraform for both AWS accounts, operator scripts, plan/apply workflows
 ├── voice-ai-gitops-nonprod/    desired state of dev, qa and staging (Argo CD on the non-prod cluster)
 └── voice-ai-gitops-prod/       desired state of production (Argo CD on the production cluster)
@@ -21,7 +21,7 @@ Voice-AI/
 
 | Repository | Owns | Changed by |
 |---|---|---|
-| [voice-ai-app](https://github.com/Voice-AI-JZ/voice-ai-app) | application code, the Helm chart, `ci.yaml` and `release.yaml`, the documentation | pull requests with required CI checks |
+| [voice-ai-application](https://github.com/Voice-AI-JZ/voice-ai-application) | application code, the Helm chart, `ci.yaml` and `release.yaml`, the documentation | pull requests with required CI checks |
 | [voice-ai-infrastructure](https://github.com/Voice-AI-JZ/voice-ai-infrastructure) | VPCs, EKS, ECR, RDS, ElastiCache, S3, Secrets Manager, IAM and OIDC roles, Argo CD installation | `terraform-deploy`: a reviewed plan, then an approved apply |
 | [voice-ai-gitops-nonprod](https://github.com/Voice-AI-JZ/voice-ai-gitops-nonprod) | release records and per-environment values for dev, qa, staging | the release workflow (dev), promotion pull requests (qa, staging) |
 | [voice-ai-gitops-prod](https://github.com/Voice-AI-JZ/voice-ai-gitops-prod) | release records and values for production | an approved production promotion, merged as a reviewed pull request |

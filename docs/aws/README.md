@@ -8,7 +8,7 @@ first provisioning will be its first real test.
 ```mermaid
 flowchart TB
   subgraph GH[GitHub]
-    APP[voice-ai-app<br/>code · Dockerfiles · Helm chart · CI/release]
+    APP[voice-ai-application<br/>code · Dockerfiles · Helm chart · CI/release]
     INFRA[voice-ai-infrastructure<br/>Terraform]
     GN[voice-ai-gitops-nonprod]
     GP[voice-ai-gitops-prod]
@@ -68,7 +68,7 @@ Four repositories, side by side in one local folder (paths in comments and docs 
 `voice-ai-infrastructure/scripts/runner-setup.sh` refer to this layout):
 ```
 Voice-AI/
-├── voice-ai-app/                  application
+├── voice-ai-application/          application
 │   ├── backend/  frontend/        code and Dockerfiles
 │   ├── deploy/helm/voiceai/       canonical Helm chart (+ ci/ values for 4 environments, tests/)
 │   ├── deploy/scripts/            validate-chart.sh: lint + render + kubeconform + checkov

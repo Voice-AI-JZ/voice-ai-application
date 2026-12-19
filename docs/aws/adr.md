@@ -6,7 +6,7 @@ alternatives considered and the consequences. Deviations from the original speci
 ## ADR-01 Three logical repositories, four physical ones
 **Context.** The specification asks for an application, an infrastructure and a GitOps repository, and requires that
 non-production automation can never write production desired state. **Decision.** Four separate Git repositories:
-`voice-ai-app` (this one), `voice-ai-infrastructure`, and the GitOps repository split into `voice-ai-gitops-nonprod`
+`voice-ai-application` (this one), `voice-ai-infrastructure`, and the GitOps repository split into `voice-ai-gitops-nonprod`
 and `voice-ai-gitops-prod`. Locally they sit side by side in one folder; none contains another's code.
 **Alternatives.** One GitOps repository with CODEOWNERS on `environments/production`: the dev bot needs to push to `main`
 (dev is automatic), and a bot that may bypass `main` protection could also change production; path-scoped push rules
