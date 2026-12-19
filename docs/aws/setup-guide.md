@@ -1,8 +1,7 @@
 # Setup guide: from empty AWS accounts to dev → qa → staging → production, then teardown
 
 This is the complete, ordered checklist for running the system (four repositories, section 4.1) on real AWS for a
-limited time and removing it again afterwards. It links to the reference
-documents in this folder instead of repeating them. Nothing has been run against AWS yet: this is also the first real
+limited time and removing it again afterwards. It links to the reference documents in this folder instead of repeating them. Nothing has been run against AWS yet: this is also the first real
 test of the Terraform, the chart and the workflows. Expect to fix small things on the way; section 13 lists the likely
 ones.
 
@@ -714,7 +713,7 @@ Destroying in the wrong order leaves ALBs, volumes or namespaces that block the 
 ---
 
 ## 12. Provisioning again later
-Bootstrap, zones, repositories, Apps and secrets files still exist. Make sure `allow_destroy` is `false`, then:
+Bootstrap, zones, repositories, Apps and your secret values file still exist. Make sure `allow_destroy` is `false`, then:
 1. Foundations: production first, then non-prod with `production_promotion_role_arns` already in its `TF_VARS` (the
    ECR policy needs the production role to exist), so no second non-prod run is needed.
 2. Runners: the hosts are new instances → register again (6.2, 9.2).
