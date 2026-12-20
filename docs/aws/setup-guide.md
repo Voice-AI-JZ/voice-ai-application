@@ -156,7 +156,8 @@ instances* is 5 vCPUs). The default profiles need up to 6 × m6i/m7i.large (non-
 - Check <https://console.aws.amazon.com/servicequotas/home/services/ec2/quotas/L-0263D0A3> (EC2-VPC Elastic IPs,
   default 5): production needs 3 (one per NAT gateway), non-prod 1.
 
-Wait until both increases are approved before the foundation layers.
+The node groups start with 10 (non-prod) and 16 (production) vCPUs including the two hosts, so the foundation layers can
+be applied once the current quota covers that; scaling out to the maximum needs the full increases.
 
 ---
 
@@ -325,8 +326,11 @@ Details: [terraform.md](terraform.md).
 cd ~/Voice-AI/voice-ai-infrastructure
 cp live/nonprod/bootstrap/terraform.tfvars.example live/nonprod/bootstrap/terraform.tfvars
 cp live/production/bootstrap/terraform.tfvars.example live/production/bootstrap/terraform.tfvars
-# edit both: aws_account_id, github_owner = "<owner>" -- exactly as GitHub shows it, same capitals: the role trust
-# policies compare the token subject repo:<owner>/<repo>:... case-sensitively (infrastructure_repository stays as is)
+# edit both: aws_account_id, and github_owner / infrastructure_repository in the form GitHub puts into its tokens:
+gh api repos/<owner>/voice-ai-infrastructure/actions/oidc/customization/sub -q .sub_claim_prefix
+#   repo:<owner>@<owner-id>/voice-ai-infrastructure@<repo-id>
+#   -> github_owner = "<owner>@<owner-id>", infrastructure_repository = "voice-ai-infrastructure@<repo-id>"
+# The role trust policies compare this subject exactly, capitals included. Without ids in the prefix, use plain names.
 
 aws sso login --profile voiceai-nonprod-admin
 AWS_PROFILE=voiceai-nonprod-admin scripts/bootstrap-account.sh nonprod <nonprod-id>
@@ -357,8 +361,9 @@ jobs. Non-prod `TF_VARS` (JSON; layers you have not reached yet may stay in it �
 {
   "foundation": {
     "aws_account_id": "<nonprod-id>",
-    "github_owner": "<owner>",
-    "application_repository": "voice-ai-application",
+    "github_owner": "<owner>@<owner-id>",
+    "application_repository": "voice-ai-application@<repo-id>",
+    "gitops_repository": "voice-ai-gitops-nonprod@<repo-id>",
     "budget_alert_emails": ["<alerts-email>"],
     "break_glass_admin_role_arns": ["<non-prod Identity Center admin role ARN from 1.3>"]
   },
@@ -401,7 +406,8 @@ Production `TF_VARS`:
 {
   "foundation": {
     "aws_account_id": "<prod-id>",
-    "github_owner": "<owner>",
+    "github_owner": "<owner>@<owner-id>",
+    "gitops_repository": "voice-ai-gitops-prod@<repo-id>",
     "budget_alert_emails": ["<alerts-email>"],
     "nonprod_ecr_repository_arns": [
       "arn:aws:ecr:<region>:<nonprod-id>:repository/voiceai/backend",
@@ -425,6 +431,7 @@ Production `TF_VARS`:
   }
 }
 ```
+The ids of `github_owner` and the repository names come from the `sub_claim_prefix` of each repository (5.1).
 The `smoke_account_email` is only a login name of the synthetic monitoring account; it does not need a mailbox.
 Every variable and its default: `live/<account>/<layer>/variables.tf`.
 
@@ -751,7 +758,7 @@ Bootstrap, zones, repositories, Apps and your secret values file still exist. Ma
 ## 13. Troubleshooting the first run
 | Symptom | Likely cause |
 |---|---|
-| `release` → *images*: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `application_repository`/`github_owner` in non-prod `TF_VARS.foundation` differ from the real names (capitalisation included), or the job did not run in the `image-build` environment from `main` |
+| `release` → *images*: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `application_repository`/`github_owner` in non-prod `TF_VARS.foundation` differ from the repository's `sub_claim_prefix` (5.1; ids and capitalisation included), or the job did not run in the `image-build` environment from `main` |
 | `terraform-deploy` platform job stays *Queued* | runner offline/stopped (6.4) or registered for the other account |
 | Plan fails: `TF_VARS has no entry for …` / destroy refused | the layer's key is missing in the **plan** environment's `TF_VARS`, or `allow_destroy` was not set/applied |
 | ACM certificate stays *Pending validation* | wrong `route53_zone_id`, or the zone is not delegated (section 2) |

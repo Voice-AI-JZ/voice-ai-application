@@ -47,7 +47,7 @@ Repository variable: `RELEASE_ENABLED` = `true` (until it is set, a push to `mai
 | `production-plan` | reviewers; branches: `main` | production values, plan role, `TF_VARS` | `TF_PLAN_ENCRYPTION_KEY` (production) |
 | `production-apply` | reviewers (≠ the person who started the run, where there is a second person); branches: `main` | production apply role | same |
 `TF_VARS` holds the non-secret inputs per layer, e.g.
-`{"foundation": {"aws_account_id": "1111…", "github_owner": "acme", "application_repository": "<app repository name>", "budget_alert_emails": ["ops@acme.example"]}, "data-dev": {…}}`;
+`{"foundation": {"aws_account_id": "1111…", "github_owner": "acme@<owner id>", "application_repository": "<app repository name>@<repository id>", "budget_alert_emails": ["ops@acme.example"]}, "data-dev": {…}}`;
 complete examples in [setup-guide.md](setup-guide.md) 5.2. A layer's `"allow_destroy": true` is the teardown switch
 (section 11 there).
 
