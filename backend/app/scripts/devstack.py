@@ -126,7 +126,7 @@ def main() -> None:
     parser.add_argument("--no-workers", action="store_true", help="only start the two FastAPI processes")
     parser.add_argument("--voice", action="store_true", help="also start the LiveKit voice worker")
     parser.add_argument(
-        "--live", action="store_true", help="with --e2e: use the real gpt-5-nano and OpenAI embeddings (paid)"
+        "--live", action="store_true", help="with --e2e: use the real gpt-6-luna and OpenAI embeddings (paid)"
     )
     parser.add_argument(
         "--host", default="127.0.0.1", help="bind address; use 0.0.0.0 when the nginx container load-balances"

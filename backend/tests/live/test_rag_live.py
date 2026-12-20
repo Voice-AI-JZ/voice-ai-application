@@ -1,4 +1,4 @@
-"""Hybrid RAG with real OpenAI embeddings and a real gpt-5-nano answer. `uv run pytest tests/live/test_rag_live.py -m live -s`."""
+"""Hybrid RAG with real OpenAI embeddings and a real gpt-6-luna answer. `uv run pytest tests/live/test_rag_live.py -m live -s`."""
 
 from __future__ import annotations
 

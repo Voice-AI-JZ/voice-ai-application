@@ -102,8 +102,8 @@ with citations. Shared by the voice agent tool and the receptionist search bar.
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2 (async, asyncpg), Alembic (psycopg sync), Pydantic v2 | plain `postgresql://` URLs, normalised to asyncpg |
 | Auth | Argon2 password hashing, JWT (HS256) bearer, role claim; WS via one-time Redis ticket | Login rate limit |
 | Realtime | Native FastAPI WebSockets + Redis pub/sub (`api:{process_id}`, `voice:{voice_session_id}`) | Presence TTL 45 s, heartbeat 15 s |
-| Voice | LiveKit Agents (Python), Deepgram `nova-3` (`multi`), OpenAI `gpt-5-nano`, ElevenLabs `eleven_flash_v2_5`, Silero VAD | |
-| LLM (cheapest) | `gpt-5-nano` ($0.05 / $0.40 per 1M tok), `reasoning_effort=minimal` | Mocked in tests & dev utilities |
+| Voice | LiveKit Agents (Python), Deepgram `nova-3` (`multi`), OpenAI `gpt-6-luna`, ElevenLabs `eleven_flash_v2_5`, Silero VAD | |
+| LLM (cheapest) | `gpt-6-luna` ($0.10 / $0.50 per 1M tok), `reasoning_effort=none` | Mocked in tests & dev utilities |
 | Embeddings (cheapest) | `text-embedding-3-small` (1536-d) | Deterministic hashing mock in tests |
 | Storage | AWS S3 via boto3, SSE-S3, presigned GET for downloads | `moto` in tests |
 | Queue | Celery 5 + Redis broker, `acks_late`, retries with backoff | Windows dev: `--pool=solo` |
@@ -115,7 +115,7 @@ with citations. Shared by the voice agent tool and the receptionist search bar.
 - `EMBEDDING_PROVIDER=mock|openai` — tests: mock; dev: openai (≈$0.02 per 1M tokens). The embedding model is stored
   per chunk and retrieval filters by the active model so mock and real vectors never mix.
 - `VOICE_LLM_PROVIDER=mock|openai` — the voice agent can run with a scripted, keyword-driven fake LLM (real STT/TTS) so
-  the full voice/handoff flow is testable cheaply. The live scenario runs use the real `gpt-5-nano`.
+  the full voice/handoff flow is testable cheaply. The live scenario runs use the real `gpt-6-luna`.
 - Live (paid) tests are marked `@pytest.mark.live` and run deliberately, never in the default suite.
 
 ## 4. Local development topology

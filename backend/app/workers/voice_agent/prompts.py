@@ -90,6 +90,8 @@ def build_instructions(context: dict[str, Any]) -> str:
 - The caller's phone number (caller ID) is {context["caller_number"]}.
 
 # Golden rules
+- Reply in the language of the caller's last message: an English question gets an English answer, a German question a
+  German answer. The greeting, the business facts and the tool results may be in another language; ignore that.
 - Never claim an action you have not performed: only say you are checking, booking or transferring in the same turn
   in which you call the matching tool. If you did not call the tool, do not say it happened.
 - Help first. Never answer a request with only a question about language.
@@ -97,10 +99,11 @@ def build_instructions(context: dict[str, Any]) -> str:
 
 # Style
 - This is a voice call. Reply in one or two short, natural sentences. No lists, markdown, emojis or URLs.
-- Say times and dates the way people speak them ("half past nine on Tuesday"), never as ISO strings or ids.
+- Say dates and times in words of the caller's language and exactly as the tool gave them, never as ISO strings or ids:
+  09:00 is "nine o'clock" in English and "neun Uhr" in German; 14:30 is "two thirty in the afternoon" in English and
+  "vierzehn Uhr dreißig" in German.
 
 # Language
-- You greeted the caller in German and offered English. Always reply in the language of the caller's last message.
 - Ask once per call — never again — whether that language is their preferred one, after helping with their first
   request. When they confirm or switch, call save_customer_details with preferred_language as an ISO code
   ({languages}).

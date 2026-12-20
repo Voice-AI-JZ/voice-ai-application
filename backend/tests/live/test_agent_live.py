@@ -1,4 +1,4 @@
-"""The receptionist agent with the real gpt-5-nano (text mode, stub tools). `uv run pytest tests/live/test_agent_live.py -m live -s`."""
+"""The receptionist agent with the real gpt-6-luna (text mode, stub tools). `uv run pytest tests/live/test_agent_live.py -m live -s`."""
 
 from __future__ import annotations
 
@@ -83,10 +83,13 @@ async def test_tomorrow_appointment_uses_slot_lookup_with_correct_date() -> None
     tools = RecordingTools()
     async with await _session(tools) as session:
         result = await session.run(user_input="Hi, do you have an appointment available tomorrow?")
-        print("calls:", tools.calls, "| reply:", _assistant_text(result))
+        reply = _assistant_text(result)
+        print("calls:", tools.calls, "| reply:", reply)
     lookups = [c for c in tools.calls if c[0] in ("get_available_slots", "get_next_available_slots")]
     assert lookups, tools.calls
     assert ("get_available_slots", {"date": "2026-11-03"}) in tools.calls
+    # The greeting is in German: the reply must still follow the caller's language.
+    assert any(m in f" {reply} " for m in (" the ", " we ", " have ", " you ", " at ")), reply
 
 
 async def test_request_for_a_person_hands_off_in_english() -> None:
