@@ -29,7 +29,8 @@ Region: `ap-southeast-2` by default (variable `aws_region` everywhere).
 | `voiceai-<acct>-admin` (instance) | both | the admin EC2 host | SSM; read DB bootstrap secrets; EKS cluster-admin (access entry) |
 | `voiceai-<acct>-runner` (instance) | both | the runner EC2 host | SSM only — jobs assume their own OIDC roles |
 
-GitHub OIDC trust policies use exact `sub` values (`repo:<owner>/<repo>:environment:<name>`), the audience
+GitHub OIDC trust policies use exact `sub` values (`repo:<owner>@<owner-id>/<repo>@<repo-id>:environment:<name>`; the ids
+keep a renamed or re-created repository from inheriting the trust), the audience
 `sts.amazonaws.com` and the issuer; the module refuses wildcards. Credentials are temporary (1–2 h sessions). No
 long-lived AWS key exists anywhere: not in GitHub, Kubernetes, images or Terraform.
 
