@@ -74,11 +74,16 @@ that directory. **Alternatives.** An OCI chart registry with pinned chart versio
 artifacts to keep in step; another registry to operate). **Consequences.** The GitOps repositories grow by one chart
 snapshot (~60 KB) per release; `releasectl check` (required CI) rejects hand edits of snapshots and release values.
 
-## ADR-10 Argo CD bootstrapped explicitly; AppProjects outside the synced path
-**Decision.** Terraform installs Argo CD (ClusterIP only). AppProjects, the locked `default` project and the
-Applications live in the GitOps repositories under `bootstrap/` and are applied by an administrator
-(`bootstrap/apply.sh`), not synced. **Why.** Write access to a GitOps repository must not widen what Argo CD may deploy.
-Production prunes only manually; non-prod prunes automatically (`PruneLast`).
+## ADR-10 App of Apps with a restricted root; AppProjects outside the synced path
+**Decision.** Terraform installs Argo CD (ClusterIP only). Each cluster has one root Application that syncs the
+Applications in `bootstrap/applications/` of its GitOps repository (automated, self-heal, no pruning). The root, the
+AppProjects and the locked `default` project are applied by an administrator (`bootstrap/apply.sh`), not synced.
+**Why.** Application definitions follow Git like everything else, but write access to a GitOps repository must not widen
+what Argo CD may deploy: the root's project allows only `Application` objects in `argocd`, and those can only use the
+restricted projects. **Alternatives.** Applications applied by an administrator (a manual step for every change, drift
+stays unnoticed); a root that also syncs the AppProjects (a commit could lift its own limits).
+**Consequences.** Pausing or deleting an Application by hand needs the root paused or deleted first (runbooks.md,
+`teardown-workloads.sh`). Production prunes only manually; non-prod prunes automatically (`PruneLast`).
 
 ## ADR-11 Migrations as PreSync hooks
 **Decision.** `python -m app.scripts.release` in a PreSync Job with the migrator role; its ServiceAccount and

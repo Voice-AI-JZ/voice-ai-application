@@ -16,7 +16,8 @@ that the owner reverts (Argo CD self-heal) or that the next `terraform apply` ov
 | RDS instance, ElastiCache groups, documents bucket, env KMS key, env secrets (`voiceai/<env>/*`), workload roles + Pod Identity associations, ACM certificate, DNS alias, alarms | Terraform `data-<env>` | `terraform-deploy` | generated secret values written write-only; provider keys: `populate_secrets.py` |
 | Database roles and extensions | `scripts/db-bootstrap.sh` | admin host | idempotent; after restores and DB password rotation |
 | Database schema | Alembic migrations in the backend image | Argo CD PreSync Job of each release | never by hand |
-| AppProjects, locked `default` project, Applications | GitOps repository `bootstrap/` | administrator (`bootstrap/apply.sh`) | not synced from Git on purpose |
+| AppProjects, locked `default` project, root Application | GitOps repository `bootstrap/*.yaml` | administrator (`bootstrap/apply.sh`) | not synced from Git on purpose |
+| Applications `voiceai-<env>` | root Application `voiceai-<nonprod\|production>-root` | GitOps pull request (`bootstrap/applications/`) | self-heal on; never pruned |
 | Everything in `environments/<env>/chart` (Deployments, StatefulSet, Services, Ingress, HPA, PDBs, NetworkPolicies, ExternalSecrets, ServiceAccounts, Role/RoleBinding, hooks) | Argo CD | GitOps pull request (dev: release bot) | self-heal on; prune: automatic in non-prod, by an operator in production |
 | `spec.replicas` of `voiceai-api` | HorizontalPodAutoscaler | load | the chart omits it while the HPA is enabled; Applications ignore it |
 | Kubernetes Secrets `voiceai-<component>`, `gitops-repository`, `argocd-notifications-secret`, `grafana-cloud` | External Secrets Operator | the Secrets Manager value | never `kubectl edit` |

@@ -11,7 +11,7 @@ after the implementation. Findings were either fixed in the code or are listed u
 | CI identities | GitHub OIDC with exact subjects (repository + environment), audience `sts.amazonaws.com`; no static AWS keys anywhere; minimal `permissions:` per workflow/job; third-party actions pinned to commit SHAs; pull-request workflows hold no AWS credentials (non-prod read-only plans only for same-repository PRs) |
 | Production authorization | separate production GitOps repository; promotion opens a PR; CODEOWNERS review on a branch without bypass; GitHub environment reviewers where the plan supports them |
 | Kubernetes access | private API endpoint; access entries (no aws-auth); admin via SSM host; namespace-scoped view for verifiers/developers |
-| Argo CD | ClusterIP only, no public UI; AppProjects restrict source repository, destination namespace and resource kinds (nothing cluster-scoped); `default` project locked; projects/applications applied by an admin, not by Git; production prunes manually; RBAC default none |
+| Argo CD | ClusterIP only, no public UI; AppProjects restrict source repository, destination namespace and resource kinds (nothing cluster-scoped); `default` project locked; projects and the root Application applied by an admin, not by Git; the root may create only Applications; production prunes manually; RBAC default none |
 | Workloads | Pod Security `restricted` enforced on app namespaces; non-root, read-only root filesystem, no privilege escalation, all capabilities dropped, seccomp RuntimeDefault; no ServiceAccount token except the smoke Job (read-only Role); resource limits; quotas and limit ranges |
 | Network | default-deny ingress/egress per namespace; per-workload allow rules (ALB subnets, named peers, DB subnets, Pod Identity agent, HTTPS egress); `/internal/*` not routed by the ALB and token-protected; RDS/ElastiCache in subnets without internet routes, security groups from the node SG only (+ admin host for Postgres); ALB with TLS 1.2/1.3 policy, HTTP→HTTPS redirect, invalid headers dropped, optional source CIDRs and WAF |
 | Identity in AWS | Pod Identity roles bound to cluster + namespace + ServiceAccount (session tags); S3 actions limited to `documents/*` of the environment's bucket; a bucket policy denies object access to anyone else (incl. read-only roles); IMDSv2 with hop limit 1 (pods cannot use the node role) |
@@ -39,7 +39,7 @@ after the implementation. Findings were either fixed in the code or are listed u
 | GitHub down | no releases/promotions | clusters unaffected |
 | NAT/AZ failure (non-prod) | egress lost in other AZs | production: NAT per AZ, endpoints |
 | Compromised non-prod CI | non-prod affected | cannot write production ECR or GitOps |
-| Compromised GitOps non-prod write access | non-prod affected | AppProject limits kinds/namespaces; production unaffected |
+| Compromised GitOps non-prod write access | non-prod affected | AppProjects limit kinds/namespaces, also for Applications added through the root; production unaffected |
 
 ## Fixed during the review
 - Liveness probes no longer depend on Postgres/Redis (`/api/health/live`) or LiveKit (`/worker`), so dependency

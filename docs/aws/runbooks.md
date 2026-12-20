@@ -21,11 +21,17 @@ in a session with port forwarding (`aws ssm start-session --document-name AWS-St
 5. Never `helm rollback`, `kubectl set image` or `kubectl edit deploy` on Argo CD-managed objects: self-heal reverts
    them, and Git would no longer describe what runs.
 
-**Emergency stop of a bad rollout** (production is down and the pull request route is too slow): disable automated
-sync for the Application (`argocd app set voiceai-production --sync-policy none` or edit `spec.syncPolicy` via
-`kubectl -n argocd edit application voiceai-production`), roll back with `argocd app rollback voiceai-production <history id>`
-(Argo CD's own history, not Helm), then immediately open the rollback pull request so Git matches, and re-enable
-automated sync once merged. Record the incident.
+**Emergency stop of a bad rollout** (production is down and the pull request route is too slow):
+1. Pause the root Application first (its self-heal would switch automated sync back on), then the Application:
+   ```bash
+   for app in voiceai-production-root voiceai-production; do
+     kubectl -n argocd patch application "$app" --type merge -p '{"spec":{"syncPolicy":{"automated":null}}}'
+   done
+   ```
+2. `argocd app rollback voiceai-production <history id>` (Argo CD's own history, not Helm).
+3. Immediately open the rollback pull request so that Git matches.
+4. Once it is merged, run `bootstrap/apply.sh` of `voice-ai-gitops-prod`: it switches the root's automated sync on
+   again, and the root does the same for `voiceai-production`. Record the incident.
 
 ## Failure procedures
 | Symptom | Check | Fix |

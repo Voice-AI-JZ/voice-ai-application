@@ -89,7 +89,7 @@ because a destroy plan uses the attributes already in the state:
 | data-* (together with `create_dns_record = false`: the record's ALB lookup fails once the ALB is gone) | documents bucket emptied (all versions) on destroy; secrets deleted without recovery window (a re-provisioning can reuse the names); KMS deletion window 7 days; production RDS deletion protection off and **no final snapshot** |
 
 Before the layers: `scripts/teardown-workloads.sh` on each admin host deletes what the cluster created outside
-Terraform (ALBs through the Ingresses, the Alloy EBS volumes) and the Argo CD project; the production ALB's deletion
+Terraform (ALBs through the Ingresses, the Alloy EBS volumes) and the Argo CD root Application and projects; the production ALB's deletion
 protection is switched off first through the GitOps value `ingress.deletionProtection: false`. Order: data layers,
 platform, foundation; bootstrap stays. Step by step: docs/aws/setup-guide.md section 11.
 

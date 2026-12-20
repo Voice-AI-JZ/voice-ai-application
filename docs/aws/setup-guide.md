@@ -239,6 +239,10 @@ for r in voice-ai-infrastructure voice-ai-gitops-nonprod voice-ai-gitops-prod; d
 done
 git -C voice-ai-application push -u origin main    # only if voice-ai-application is a new, empty repository
 ```
+Under another owner than `Voice-AI-JZ`, first put your repository URLs into the Argo CD manifests and commit them in both
+GitOps repositories (Argo CD reads them from Git; the `validate` check fails until they match):
+`sed -i 's#github.com/Voice-AI-JZ/#github.com/<owner>/#' voice-ai-gitops-*/bootstrap/{,applications/}*.yaml`.
+
 The first pushes run each repository's checks on GitHub (CI, `terraform-checks` static checks, `validate`); none of
 them needs AWS. The release workflow runs CI only until `RELEASE_ENABLED` is set (7.6).
 
@@ -516,9 +520,10 @@ Argo CD verdict that cannot come yet (nothing is deployed before the first relea
 **[admin host]**
 ```bash
 git clone https://github.com/<owner>/voice-ai-gitops-nonprod.git /root/gitops-nonprod
-cd /root/gitops-nonprod && git pull && bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-nonprod.git
-kubectl -n argocd get applications      # dev/qa/staging: "path does not exist" until a release reaches them
+cd /root/gitops-nonprod && git pull && bootstrap/apply.sh
+kubectl -n argocd get applications      # voiceai-nonprod-root, then the dev/qa/staging it creates from main
 ```
+dev, qa and staging report "path does not exist" until a release reaches them.
 
 ### 7.6 Application repository settings
 **[browser]** `https://github.com/<owner>/voice-ai-application/settings/environments`:
@@ -601,7 +606,7 @@ Run `production` / `platform` / `apply` (on the production runner), then 6.4.
    `terraform … -chdir=live/production/data-production output helm_values`, the production LiveKit URL, and
    `enabled: false` under `smoke:` for the first deployment → pull request → approve → merge.
 5. **[admin host]** `git clone https://github.com/<owner>/voice-ai-gitops-prod.git /root/gitops-production &&
-   cd /root/gitops-production && bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-prod.git`
+   cd /root/gitops-production && bootstrap/apply.sh` (the root Application then creates `voiceai-production`)
 
 ### 9.6 Production GitOps repository settings
 **[browser]** `https://github.com/<owner>/voice-ai-gitops-prod/settings/environments`:
@@ -642,7 +647,7 @@ not seeded either).
 
 ## 10. End-to-end check
 - [ ] `https://dev|qa|staging.<nonprod-zone>` and `https://app.<prod-zone>` load; `/api/health` shows the release id.
-- [ ] Argo CD: four Applications Synced/Healthy; the GitOps commits carry green `argocd/voiceai-<env>` statuses.
+- [ ] Argo CD: four environment Applications and the root of each cluster Synced/Healthy; the GitOps commits carry green `argocd/voiceai-<env>` statuses.
 - [ ] A test call in dev or qa (seeded): the agent joins, speaks, a handoff reaches a receptionist.
 - [ ] A document upload (S3) is searchable (ingestion worker, pgvector).
 - [ ] Grafana Cloud shows metrics, logs and traces per environment and release.
@@ -668,7 +673,8 @@ Destroying in the wrong order leaves ALBs, volumes or namespaces that block the 
 2. **Production ALB protection**: in `voice-ai-gitops-prod`, a pull request adding `deletionProtection: false`
    under the existing `ingress:` key of `environments/production/values.yaml` → merge (bypass, 4.5) → wait until Argo
    CD synced.
-3. **Workloads** (removes the ALBs and the retained Alloy volumes, then the Argo CD project):
+3. **Workloads** (deletes the root Application so that nothing is recreated, then the environments with their ALBs and
+   retained Alloy volumes, then the Argo CD projects):
    **[admin host]** production: `bash /root/infra/scripts/teardown-workloads.sh production production`;
    non-prod: `bash /root/infra/scripts/teardown-workloads.sh nonprod dev qa staging` (`git pull` first).
 4. **Data layers** (each: first an apply that switches protections off, then the destroy):
@@ -740,6 +746,7 @@ Bootstrap, zones, repositories, Apps and your secret values file still exist. Ma
 | ACM certificate stays *Pending validation* | wrong `route53_zone_id`, or the zone is not delegated (section 2) |
 | `ExternalSecret` not ready, pods `CreateContainerConfigError` | platform or environment secrets not populated yet (6.5, 7.2), or the data layer not applied |
 | Argo CD Application: path does not exist | no release has reached that environment yet (expected) |
+| Only the root Application exists, no `voiceai-<env>` | Argo CD cannot read the repository (platform secret `argocd-repository`, 6.5), or the URL in `bootstrap/` names another owner (4.2): `kubectl -n argocd describe application voiceai-nonprod-root` |
 | Migration Job fails with authentication errors | `db-bootstrap.sh` not run for that environment |
 | Smoke Job fails on the first sync | DNS record not created yet: keep `smoke.enabled: false` until 7.8 |
 | Voice agent never joins a call | LiveKit URL/keys of another environment, or `config.agentName` differs between api and voice |

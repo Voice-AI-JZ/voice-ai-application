@@ -21,15 +21,32 @@ Change the initial password, then configure SSO (OIDC through your identity prov
 mapping groups to `voiceai:argocd-admins` / `voiceai:viewers`, and set `admin.enabled: "false"`. In production, only the
 platform team gets the admin group; deployments happen through Git, so nobody needs write access in the UI.
 
-## Bootstrap the applications (once per cluster, and whenever bootstrap/ changes)
+## Bootstrap: one root Application per cluster (App of Apps)
 ```bash
-# on the admin host, kubectl context of the cluster
+# on the admin host, kubectl context of the cluster; once per cluster, and whenever a bootstrap/*.yaml file changes
 git clone https://github.com/<owner>/voice-ai-gitops-nonprod.git && cd voice-ai-gitops-nonprod
-bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-nonprod.git
+bootstrap/apply.sh
 ```
-It replaces the `OWNER` placeholder, shows a server-side diff, asks for confirmation and applies: the AppProject
-(`voiceai-nonprod` or `voiceai-production`), the locked `default` project and the Applications. These objects are not
-synced from Git: changing what Argo CD may deploy requires cluster-admin, not repository write access.
+It shows a server-side diff, asks for confirmation and applies the AppProjects, the locked `default` project and the
+root Application. The root then creates the environment Applications from `bootstrap/applications/` on `main`:
+
+| | non-prod cluster | production cluster |
+|---|---|---|
+| Root Application (and its AppProject) | `voiceai-nonprod-root` | `voiceai-production-root` |
+| Applications it creates and updates | `voiceai-dev`, `voiceai-qa`, `voiceai-staging` | `voiceai-production` |
+| AppProject of those Applications | `voiceai-nonprod` | `voiceai-production` |
+
+- **Changing an Application** (sync policy, ignored fields): edit `bootstrap/applications/voiceai-<env>.yaml` in a pull
+  request. The root applies it after the merge, without an administrator. Manual edits of an Application in the cluster
+  are reverted, including a paused sync policy ([runbooks.md](runbooks.md), emergency stop).
+- **Removing an Application**: the root never prunes. After its file is gone the Application keeps running and the root
+  shows OutOfSync until an administrator deletes it.
+- **Limits**: the root's project allows only `Application` objects in `argocd`. The AppProjects and the root itself are
+  not synced from Git, so changing which repositories, namespaces and kinds Argo CD may deploy requires cluster-admin,
+  not repository write access. The `validate` check rejects anything else in `bootstrap/applications/`.
+- **Health**: the root is Healthy even when an environment is not; look at each Application.
+- **Repository URL**: Argo CD reads it from the manifests. Under another owner than `Voice-AI-JZ`, replace it first
+  ([setup-guide.md](setup-guide.md) 4.2).
 
 ## GitOps repository setup
 1. Create the repository on GitHub, push the local `voice-ai-gitops-nonprod` (or `voice-ai-gitops-prod`), protect

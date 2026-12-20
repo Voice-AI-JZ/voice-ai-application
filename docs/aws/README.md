@@ -115,7 +115,8 @@ Cloud stack.
 11. **GitOps values**: `terraform output helm_values` of data-dev → `environments/dev/values.yaml` in
     `voice-ai-gitops-nonprod` (bucket, certificate ARN, CIDRs, host); set `config.livekitUrl`; `smoke.enabled: false`
     until step 14 (the smoke test calls the public URL); PR → merge.
-12. **Argo CD**: on the admin host `bootstrap/apply.sh https://github.com/<owner>/voice-ai-gitops-nonprod.git`.
+12. **Argo CD**: on the admin host `bootstrap/apply.sh` of `voice-ai-gitops-nonprod`; the root Application it applies
+    creates the environment Applications ([argocd.md](argocd.md)).
 13. **Application repository**: environments `image-build` and `dev` and the variables from [github.md](github.md);
     set the repository variable `RELEASE_ENABLED` to `true`; merge a code change into `main`. The workflow builds,
     pushes, publishes the release to dev and waits for `argocd/voiceai-dev`.
