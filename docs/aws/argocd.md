@@ -63,7 +63,8 @@ root Application. The root then creates the environment Applications from `boots
 | Prune | yes, last (`PruneLast`) | **no** — operator prunes after review |
 | Retry | 3× with backoff | same |
 | Ignored fields | `voiceai-api` `/spec/replicas` (HPA) | same |
-Hooks: PreSync wave −10 (migrations ServiceAccount + ExternalSecret), PreSync wave 0 (migration Job), PostSync smoke
-Job; hook objects are replaced at the next sync (`BeforeHookCreation`), so the last run's logs stay inspectable.
+Hooks: PreSync wave −10 (migrations ServiceAccount, ExternalSecret and egress NetworkPolicy), PreSync wave 0 (migration
+Job), PostSync smoke Job; hook objects are replaced at the next sync (`BeforeHookCreation`), so the last run's logs stay
+inspectable.
 Never use `helm rollback`/`helm upgrade` on these releases: Argo CD renders the chart itself and records its own
 history (`argocd app history`); rollbacks are GitOps changes (docs/aws/runbooks.md).

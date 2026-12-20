@@ -86,9 +86,9 @@ stays unnoticed); a root that also syncs the AppProjects (a commit could lift it
 `teardown-workloads.sh`). Production prunes only manually; non-prod prunes automatically (`PruneLast`).
 
 ## ADR-11 Migrations as PreSync hooks
-**Decision.** `python -m app.scripts.release` in a PreSync Job with the migrator role; its ServiceAccount and
-ExternalSecret are PreSync hooks at wave −10 so the first sync has no dependency cycle; Alembic holds a Postgres
-advisory lock and sets `lock_timeout`; demo seeding is refused when `DEPLOYMENT_ENVIRONMENT=production`.
+**Decision.** `python -m app.scripts.release` in a PreSync Job with the migrator role; its ServiceAccount,
+ExternalSecret and egress NetworkPolicy are PreSync hooks at wave −10 so the first sync has no dependency cycle; Alembic
+holds a Postgres advisory lock and sets `lock_timeout`; demo seeding is refused when `DEPLOYMENT_ENVIRONMENT=production`.
 **Consequences.** A failed migration stops the sync before any new pod starts; migrations must follow
 expand-and-contract (docs/aws/operations.md); rollbacks never downgrade the schema.
 

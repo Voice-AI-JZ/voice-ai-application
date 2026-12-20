@@ -107,6 +107,16 @@ metadata:
   name: {{ $name }}-{{ $c }}-egress
   labels:
     {{- include "voiceai.labels" (dict "root" $root "component" $c) | nindent 4 }}
+  {{- if eq $c "migrations" }}
+  annotations:
+    # The migration Job runs in the PreSync phase: without this the first deployment has no way to the database yet.
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-10"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+  {{- end }}
 spec:
   podSelector:
     matchLabels:
