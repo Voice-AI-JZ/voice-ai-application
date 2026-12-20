@@ -5,8 +5,8 @@ release:
   chartVersion: 0.1.0-r1-0123456
 images:
   backend:
-    repository: 000000000000.dkr.ecr.eu-central-1.amazonaws.com/voiceai/backend
+    repository: 000000000000.dkr.ecr.ap-southeast-2.amazonaws.com/voiceai/backend
     digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
   frontend:
-    repository: 000000000000.dkr.ecr.eu-central-1.amazonaws.com/voiceai/frontend
+    repository: 000000000000.dkr.ecr.ap-southeast-2.amazonaws.com/voiceai/frontend
     digest: sha256:2222222222222222222222222222222222222222222222222222222222222222

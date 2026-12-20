@@ -15,7 +15,7 @@ Placeholders used throughout (write your values down in a private note, not in a
 |---|---|---|
 | `<owner>` | the GitHub organisation that owns all four repositories, with its exact capitalisation (AWS compares it case-sensitively, 5.1) | `Voice-AI-JZ` |
 | `<nonprod-id>` / `<prod-id>` | 12-digit AWS account ids | `111111111111` |
-| `<region>` | AWS region | `eu-central-1` (every default in the code assumes it) |
+| `<region>` | AWS region | `ap-southeast-2` (every default in the code assumes it) |
 | `<prod-zone>` | public DNS zone in the production account | `example.com` or `voiceai.example.com` |
 | `<nonprod-zone>` | public DNS zone in the non-prod account | `nonprod.<prod-zone>` |
 | `<alerts-email>` | address for budget/alarm mails | a dedicated alias (it appears in public workflow logs, see 0.3) |
@@ -108,9 +108,20 @@ Keep secret files only in `~/secure` inside WSL (`mkdir -m 700 ~/secure`), never
      left at `OrganizationAccountAccessRole`;
    - again with `voiceai-production`.
 3. Note both account ids (`<nonprod-id>`, `<prod-id>`) from the account list.
+4. Check that the organisation allows `<region>`: <https://console.aws.amazon.com/organizations/v2/home/policies/service-control-policy>.
+   An organisation can carry a service control policy that denies every Region outside a fixed list (for example
+   `AdvancedModeRegionRestrictionSecurityControlPolicy`, attached to the root). Either use an allowed Region as
+   `<region>` (variable `aws_region`, `availability_zones`, `AWS_REGION` of the GitHub environments, `aws.region` of
+   the chart) or have the policy changed by whoever owns it. Such a denial reads *explicit deny in a service control
+   policy* and is not fixed by IAM permissions.
 
 ### 1.3 IAM Identity Center (your daily login, no IAM users)
-1. **[browser]** <https://console.aws.amazon.com/singlesignon/home?region=eu-central-1> → *Enable* (organisation
+An organisation with a single administrator can skip Identity Center: sign in to the management account with
+`aws login` and let the two profiles below assume `OrganizationAccountAccessRole` (`role_arn`, `source_profile`). Its
+ARN, `arn:aws:iam::<account-id>:role/OrganizationAccountAccessRole`, then takes the place of the Identity Center
+administrator role ARN everywhere in this guide, and `aws login` the place of `aws sso login`.
+
+1. **[browser]** <https://console.aws.amazon.com/singlesignon/home?region=ap-southeast-2> → *Enable* (organisation
    instance, in `<region>`).
 2. *Users* → *Add user* (you) → accept the invitation e-mail, set a password and MFA.
 3. *Permission sets* → *Create permission set* → *Predefined* → `AdministratorAccess` (session duration e.g. 8 h).

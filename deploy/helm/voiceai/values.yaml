@@ -34,7 +34,7 @@ images:
 publicHost: ""
 
 aws:
-  region: eu-central-1
+  region: ap-southeast-2
 
 # Non-secret application settings shared by the Python workloads (ConfigMap voiceai-config).
 config:

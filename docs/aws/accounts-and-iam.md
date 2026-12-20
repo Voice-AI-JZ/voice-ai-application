@@ -8,7 +8,7 @@
 
 Prerequisites per account: an administrator with console/CLI access for the one-time bootstrap (IAM Identity Center
 recommended), a service quota check for EKS, EC2 (vCPUs of the node types), Elastic IPs (one per NAT gateway), and RDS.
-Region: `eu-central-1` by default (variable `aws_region` everywhere).
+Region: `ap-southeast-2` by default (variable `aws_region` everywhere).
 
 ## Roles
 | Role | Account | Assumed by (exact OIDC subject / principal) | Can |
