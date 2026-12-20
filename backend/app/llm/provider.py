@@ -35,8 +35,8 @@ class OpenAILLM:
         self._client = AsyncOpenAI(api_key=settings.secret("openai_api_key"), timeout=30, max_retries=2)
 
     def _reasoning(self) -> dict[str, Any]:
-        # gpt-5 family are reasoning models; "minimal" keeps latency and cost lowest.
-        return {"reasoning_effort": "minimal"} if self.model_name.startswith(("gpt-5", "o")) else {}
+        # These are reasoning models (default effort: medium); "none" keeps latency and cost lowest.
+        return {"reasoning_effort": "none"} if self.model_name.startswith(("gpt-5.", "gpt-6")) else {}
 
     async def complete_text(
         self, system: str, user: str, max_output_tokens: int = 400, *, operation: str = "other"

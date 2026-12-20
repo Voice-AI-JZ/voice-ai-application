@@ -1,4 +1,4 @@
-"""Live scenario run: real LiveKit + Deepgram + gpt-5-nano + ElevenLabs + S3 + OpenAI embeddings.
+"""Live scenario run: real LiveKit + Deepgram + gpt-6-luna + ElevenLabs + S3 + OpenAI embeddings.
 
     uv run python -m app.scripts.devstack --e2e --live --voice      # terminal 1 (fresh e2e DB, real models)
     uv run python -m tests.live.scenarios [--only S2,S3]            # terminal 2
@@ -399,7 +399,7 @@ def write_report(results: list[Result]) -> None:
     chars = sum(r.agent_chars for r in results)
     minutes = sum(r.seconds for r in results) / 60
     # Approximate list prices: Deepgram nova-3 streaming ≈ $0.0077/min, ElevenLabs flash ≈ $0.10 per 1k chars
-    # (plan dependent), LiveKit Cloud ≈ $0.01/agent-min, gpt-5-nano ≈ $0.05/$0.40 per 1M tokens (~3k tokens/turn).
+    # (plan dependent), LiveKit Cloud ≈ $0.01/agent-min, gpt-6-luna ≈ $0.10/$0.50 per 1M tokens (~3k tokens/turn).
     cost = minutes * (0.0077 + 0.01) + chars / 1000 * 0.10 + len(results) * 0.002
     lines = [
         "# Live scenario run (generated)",

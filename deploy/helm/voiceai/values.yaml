@@ -46,8 +46,8 @@ config:
   embeddingProvider: openai
   llmProvider: openai
   voiceLlmProvider: openai
-  voiceLlmModel: gpt-5-nano
-  voiceLlmReasoningEffort: low
+  voiceLlmModel: gpt-6-luna
+  voiceLlmReasoningEffort: none   # the only value with which this model accepts function tools
   elevenVoiceId: ""
   otelTracesSamplerArg: "1.0"
   otelMetricExportIntervalSeconds: "15"

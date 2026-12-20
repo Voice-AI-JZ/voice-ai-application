@@ -3,7 +3,7 @@
 A caller "phones" a small business; an AI voice agent answers using the business's knowledge and tools and, when
 needed, hands the live call to a human receptionist who speaks the caller's language, together with the conversation
 so far. Calls are simulated from the browser (real German numbers need address verification), but the voice path is
-real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-5-nano → ElevenLabs).
+real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-6-luna → ElevenLabs).
 
 It runs cloud-native on AWS: a non-production account (dev, qa, staging) and a production account, each with a
 private EKS cluster provisioned by Terraform. Images are built once and promoted by digest, Argo CD deploys from GitOps
@@ -99,7 +99,7 @@ container, telemetry is off. Production wiring (Alloy on EKS → Grafana Cloud):
 ```bash
 cd backend
 uv run pytest                                        # unit + API + integration (incl. two-process tests); LLM/S3 mocked
-uv run pytest -m live                                # real gpt-5-nano / embeddings (cents)
+uv run pytest -m live                                # real gpt-6-luna / embeddings (cents)
 uv run pytest -m livekit                             # real LiveKit Cloud round trips
 uv run pytest tests/live/test_s3_live.py -m s3live   # real S3 bucket
 uv run python -m tests.live.scenarios                # multilingual voice scenarios (needs devstack --e2e --live --voice)
@@ -111,4 +111,5 @@ npm run e2e                                          # Playwright (needs devstac
 
 ## Known limitations / follow-ups
 - The S3 IAM user lacks `s3:DeleteObject`; uploads work, but the clean-up path on a failed DB write is best effort.
-- Median speech-end → reply latency is ~4 s from India with gpt-5-nano (`reasoning_effort=low`).
+- Median speech-end → reply latency was ~4 s from India with the previous model (gpt-5-nano, since retired by OpenAI); not
+  measured again with gpt-6-luna.

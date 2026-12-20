@@ -183,13 +183,14 @@ class Settings(BaseSettings):
     # LLM / embeddings
     openai_api_key: SecretStr | None = None
     llm_provider: Literal["mock", "openai"] = "mock"
-    llm_model: str = "gpt-5-nano"
+    llm_model: str = "gpt-6-luna"
     embedding_provider: Literal["mock", "openai"] = "openai"
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = 1536
     voice_llm_provider: Literal["mock", "openai"] = "openai"
-    voice_llm_model: str = "gpt-5-nano"
-    voice_llm_reasoning_effort: Literal["minimal", "low", "medium"] = "low"
+    voice_llm_model: str = "gpt-6-luna"
+    # The chat completions API accepts function tools for this model only with "none".
+    voice_llm_reasoning_effort: Literal["none", "minimal", "low", "medium"] = "none"
     # Prewarmed call processes per voice worker (~55 MB each when idle); LiveKit's production default is one per
     # visible CPU, which on a large shared host can exhaust a container's memory. More are spawned on demand.
     voice_idle_processes: int = 2

@@ -52,7 +52,7 @@ async def ttft(client: AsyncOpenAI, model: str, effort: str | None, question: st
 
 async def main() -> None:
     client = AsyncOpenAI(api_key=get_settings().secret("openai_api_key"))
-    for model, effort in [("gpt-5-nano", "low"), ("gpt-5-nano", "minimal"), ("gpt-4.1-nano", None)]:
+    for model, effort in [("gpt-6-luna", "none"), ("gpt-5.4-mini", "none")]:
         samples = []
         kinds = []
         for q in QUESTIONS * 2:
