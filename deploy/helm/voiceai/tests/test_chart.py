@@ -129,6 +129,14 @@ def test_presync_job_depends_only_on_presync_objects(rendered) -> None:
         assert "configMapKeyRef" not in source and "secretKeyRef" not in source, env
     assert ("ServiceAccount", spec["serviceAccountName"]) in hooks
     assert all("configMap" not in v and "secret" not in v for v in spec.get("volumes", []))
+    # The namespace denies all traffic by default, so the way to the database must be open before the Job starts.
+    labels = by_kind(docs, "Job")["voiceai-migrations"]["spec"]["template"]["metadata"]["labels"]
+    egress = [p for p in by_kind(docs, "NetworkPolicy").values() if "Egress" in p["spec"]["policyTypes"]
+              and p["spec"]["podSelector"]["matchLabels"].items() <= labels.items()]
+    assert any(port["port"] == 5432 for p in egress for rule in p["spec"]["egress"] for port in rule["ports"])
+    for policy in egress:
+        assert ("NetworkPolicy", policy["metadata"]["name"]) in hooks, policy["metadata"]["name"]
+        assert int(policy["metadata"]["annotations"]["argocd.argoproj.io/sync-wave"]) < 0
 
 
 def test_registry_with_a_port_is_accepted() -> None:
