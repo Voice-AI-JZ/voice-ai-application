@@ -78,8 +78,19 @@ export function formatDateHeading(isoDate: string): string {
 // Berlin, Hamburg, Frankfurt, Munich use 2-digit area codes; other areas and mobile prefixes (15x–17x) use 3+.
 const TWO_DIGIT_AREA_CODES = new Set(["30", "40", "69", "89"]);
 
-/** Readable German number: +493023125100 -> "+49 30 23125100", +491512345678 -> "+49 151 2345678". */
+/** UK numbers have 10 national digits: 2x areas (London 20) are 2-4-4, 11x and 1x1 cities (Manchester 161) 3-3-4,
+ * mobiles and other areas 4-6. */
+function formatUk(national: string): string {
+  if (national.length !== 10) return `+44${national}`;
+  if (national.startsWith("2")) return `+44 ${national.slice(0, 2)} ${national.slice(2, 6)} ${national.slice(6)}`;
+  if (/^1(1\d|\d1)/.test(national)) return `+44 ${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
+  return `+44 ${national.slice(0, 4)} ${national.slice(4)}`;
+}
+
+/** Readable German and UK numbers: +493023125100 -> "+49 30 23125100", +491512345678 -> "+49 151 2345678",
+ * +442079460100 -> "+44 20 7946 0100". Other countries stay as stored. */
 export function formatPhone(e164: string): string {
+  if (/^\+44\d+$/.test(e164)) return formatUk(e164.slice(3));
   if (!/^\+49\d{6,}$/.test(e164)) return e164;
   const national = e164.slice(3);
   const areaLength = TWO_DIGIT_AREA_CODES.has(national.slice(0, 2)) ? 2 : 3;

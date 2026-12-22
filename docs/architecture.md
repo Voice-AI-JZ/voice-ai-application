@@ -134,15 +134,29 @@ Secrets are read from `secrets.txt` (repo root, git-ignored) and/or environment 
 
 | Role | Email | Password | Notes |
 |---|---|---|---|
-| Admin | `admin@egroup.demo` | `Admin@12345` | prefilled on admin login |
-| Business | `owner@mueller-haustechnik.demo` | `Business@12345` | Müller Haustechnik GmbH, Berlin; numbers +49 30 23125 100 (Main), +49 30 23125 101 (Emergency); customer languages de, en, hi, es |
-| Receptionist | `anna.schmidt@egroup.demo` | `Reception@123` | German, English — **assigned**, prefilled on receptionist login |
-| Receptionist | `ravi.kumar@egroup.demo` | `Reception@123` | English, Hindi — assigned |
-| Receptionist | `lukas.weber@egroup.demo` | `Reception@123` | German — assigned |
-| Receptionist | `sofia.garcia@egroup.demo` | `Reception@123` | Spanish, English, Italian — **unassigned** (shows the default state) |
+| Admin | `admin@guptagu.demo` | `Admin@12345` | prefilled on admin login |
+| Business | `owner@mueller-haustechnik.demo` | `Business@12345` | Müller Haustechnik GmbH, Berlin (Europe/Berlin); numbers +49 30 23125 100 (Main), +49 30 23125 101 (Emergency); customer languages de, en, hi, es; prefilled on business login |
+| Business | `owner@riverside-dental.demo` | `Business@12345` | Riverside Dental Practice, London (Europe/London); numbers +44 20 7946 0100 (Reception), +44 20 7946 0101 (Emergency); customer languages en, hi, fr; 3 knowledge documents |
+| Business | `owner@northgate-autocare.demo` | `Business@12345` | Northgate Auto Care, Manchester (Europe/London); numbers +44 161 496 0100 (Workshop), +44 161 496 0101 (Breakdown recovery); customer languages en, hi; 3 knowledge documents |
+| Receptionist | `anna.schmidt@guptagu.demo` | `Reception@123` | German, English — **assigned** to Müller, prefilled on receptionist login |
+| Receptionist | `ravi.kumar@guptagu.demo` | `Reception@123` | English, Hindi — Müller |
+| Receptionist | `lukas.weber@guptagu.demo` | `Reception@123` | German — Müller |
+| Receptionist | `sofia.garcia@guptagu.demo` | `Reception@123` | Spanish, English, Italian — **unassigned** (shows the default state) |
+| Receptionist | `emily.clarke@guptagu.demo` | `Reception@123` | English — Riverside, Northgate |
+| Receptionist | `james.okafor@guptagu.demo` | `Reception@123` | English, French — Riverside |
+| Receptionist | `priya.sharma@guptagu.demo` | `Reception@123` | English, Hindi — Riverside, Northgate |
+| Receptionist | `oliver.bennett@guptagu.demo` | `Reception@123` | English — Northgate |
 
-Dummy numbers use the Bundesnetzagentur ranges reserved for film/TV (e.g. 030 23125 xxx, 040 66969 xxx) so no real
-subscriber is ever shown. Prefilled credentials are controlled by `VITE_DEMO_PREFILL` (on in dev, **must be off in
+`--with-slots` adds 30-minute slots on the next seven working days of every demo business, in its own timezone.
+The UK businesses' knowledge documents (`backend/app/demo_data/documents/<business>/`) are not created by the seed:
+it runs in the migration Job, which has no access to the documents bucket. With `SEED_DEMO_DOCUMENTS=true` (devstack;
+dev and qa through `migrations.seedDemoData`; refused in production) each API process uploads them at startup through
+the normal upload path (S3 → outbox → ingestion), under a Postgres advisory lock, and only for a demo business that
+has no documents yet, so a document its owner deleted does not come back.
+
+Dummy numbers use ranges reserved for film/TV: Bundesnetzagentur (e.g. 030 23125 xxx, 040 66969 xxx) and Ofcom
+(020 7946 0xxx, 0161 496 0xxx), so no real subscriber is ever shown. Business owners can register any number in
+international format. Prefilled credentials are controlled by `VITE_DEMO_PREFILL` (on in dev, **must be off in
 production**).
 
 ## 6. Security-relevant design choices

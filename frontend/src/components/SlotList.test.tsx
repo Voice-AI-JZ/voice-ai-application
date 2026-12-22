@@ -71,4 +71,14 @@ describe("formatPhone", () => {
     expect(formatPhone("+4922147101234")).toBe("+49 221 47101234");
     expect(formatPhone("+919876543210")).toBe("+919876543210");
   });
+
+  it("formats UK numbers by area", async () => {
+    const { formatPhone } = await import("../lib/types");
+    expect(formatPhone("+442079460100")).toBe("+44 20 7946 0100");
+    expect(formatPhone("+441614960100")).toBe("+44 161 496 0100");
+    expect(formatPhone("+441134960000")).toBe("+44 113 496 0000");
+    expect(formatPhone("+447700900123")).toBe("+44 7700 900123");
+    expect(formatPhone("+441632960123")).toBe("+44 1632 960123");
+    expect(formatPhone("+4412345")).toBe("+4412345");
+  });
 });

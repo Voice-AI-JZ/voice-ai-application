@@ -149,6 +149,17 @@ def test_production_never_seeds_demo_data() -> None:
     docs = render("production", "--set", "migrations.seedDemoData=true")
     env = {e["name"]: e.get("value") for e in by_kind(docs, "Job")["voiceai-migrations"]["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert env["SEED_DEMO_DATA"] == "false"
+    config = by_kind(docs, "ConfigMap")["voiceai-config"]["data"]
+    assert config["SEED_DEMO_DOCUMENTS"] == "false"
+
+
+def test_demo_documents_follow_the_demo_seed(rendered) -> None:
+    env, docs = rendered
+    job = by_kind(docs, "Job")["voiceai-migrations"]["spec"]["template"]["spec"]["containers"][0]
+    seed = {e["name"]: e.get("value") for e in job["env"]}
+    config = by_kind(docs, "ConfigMap")["voiceai-config"]["data"]
+    assert config["SEED_DEMO_DOCUMENTS"] == seed["SEED_DEMO_DATA"]
+    assert config["SEED_DEMO_DOCUMENTS"] == ("true" if env in ("dev", "qa") else "false")
 
 
 def test_voice_grace_period_covers_the_drain(rendered) -> None:

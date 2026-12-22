@@ -35,7 +35,8 @@ client address from the ALB's `X-Forwarded-For` (rate limits per IP) and ignores
 Each release runs `python -m app.scripts.release` as an Argo CD **PreSync** Job before any new pod starts:
 - image: the release's own backend image (same digest as the pods); credentials: `voiceai_migrator` (DDL), never the
   master user; `SEED_DEMO_DATA` only where `migrations.seedDemoData` is true and never in production (the chart forces
-  false and the script refuses);
+  false and the script refuses); the same value sets `SEED_DEMO_DOCUMENTS`, with which the API uploads the demo
+  businesses' documents at startup (the Job has no S3 access; the API refuses it in production);
 - concurrency: Alembic takes `pg_advisory_lock` for the run, so a retried sync, a second Job or another cluster waits;
   `lock_timeout` (10 s) makes a migration fail instead of queueing behind a busy table and blocking every query;
 - failure: `backoffLimit 1`, `activeDeadlineSeconds 900`; the sync fails, the old pods keep running, the Job and its logs

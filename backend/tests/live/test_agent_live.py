@@ -88,7 +88,7 @@ async def test_tomorrow_appointment_uses_slot_lookup_with_correct_date() -> None
     lookups = [c for c in tools.calls if c[0] in ("get_available_slots", "get_next_available_slots")]
     assert lookups, tools.calls
     assert ("get_available_slots", {"date": "2026-11-03"}) in tools.calls
-    # The greeting is in German: the reply must still follow the caller's language.
+    # English question after the English greeting: the reply stays in English.
     assert any(m in f" {reply} " for m in (" the ", " we ", " have ", " you ", " at ")), reply
 
 

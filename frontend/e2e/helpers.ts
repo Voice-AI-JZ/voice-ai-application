@@ -4,12 +4,14 @@ import { execFileSync } from "node:child_process";
 export const API = process.env.E2E_API_URL ?? "http://127.0.0.1:8000";
 
 export const ACCOUNTS = {
-  admin: { email: "admin@egroup.demo", password: "Admin@12345" },
+  admin: { email: "admin@guptagu.demo", password: "Admin@12345" },
   business: { email: "owner@mueller-haustechnik.demo", password: "Business@12345" },
-  anna: { email: "anna.schmidt@egroup.demo", password: "Reception@123" },
-  ravi: { email: "ravi.kumar@egroup.demo", password: "Reception@123" },
-  lukas: { email: "lukas.weber@egroup.demo", password: "Reception@123" },
-  sofia: { email: "sofia.garcia@egroup.demo", password: "Reception@123" },
+  anna: { email: "anna.schmidt@guptagu.demo", password: "Reception@123" },
+  ravi: { email: "ravi.kumar@guptagu.demo", password: "Reception@123" },
+  lukas: { email: "lukas.weber@guptagu.demo", password: "Reception@123" },
+  sofia: { email: "sofia.garcia@guptagu.demo", password: "Reception@123" },
+  riverside: { email: "owner@riverside-dental.demo", password: "Business@12345" },
+  emily: { email: "emily.clarke@guptagu.demo", password: "Reception@123" },
 } as const;
 
 export async function loginAs(

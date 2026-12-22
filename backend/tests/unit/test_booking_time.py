@@ -6,7 +6,7 @@ import pytest
 
 from app.models.identity import Business
 from app.services.booking import local_to_utc
-from app.validation import normalize_phone, validate_german_e164, validate_phone
+from app.validation import normalize_phone, validate_phone
 
 BERLIN = Business(name="x", timezone="Europe/Berlin")
 
@@ -30,25 +30,27 @@ def test_local_to_utc_handles_dst(day: date, expected_utc_hour: int) -> None:
     ("raw", "expected"),
     [("+49 30 23125 100", "+493023125100"), ("+49-30-1234567", "+49301234567"), ("+49 (30) 123/4567", "+49301234567")],
 )
-def test_german_e164_normalisation(raw: str, expected: str) -> None:
+def test_phone_normalisation(raw: str, expected: str) -> None:
     assert normalize_phone(raw) == expected
-    assert validate_german_e164(raw) == expected
-
-
-@pytest.mark.parametrize("raw", ["030 1234567", "+44 20 7946 0958", "+49 12", "+49abc1234567", ""])
-def test_german_e164_rejects(raw: str) -> None:
-    with pytest.raises(ValueError):
-        validate_german_e164(raw)
+    assert validate_phone(raw) == expected
 
 
 @pytest.mark.parametrize(
-    ("raw", "expected"), [("+91 98765 43210", "+919876543210"), ("0049 151 2345678", "+491512345678")]
+    ("raw", "expected"),
+    [
+        ("+91 98765 43210", "+919876543210"),
+        ("0049 151 2345678", "+491512345678"),
+        ("+44 20 7946 0958", "+442079460958"),
+        ("+44 (161) 496-0100", "+441614960100"),
+    ],
 )
 def test_generic_phone(raw: str, expected: str) -> None:
     assert validate_phone(raw) == expected
 
 
-@pytest.mark.parametrize("raw", ["12345", "+12", "phone", "+1234567890123456"])
+@pytest.mark.parametrize(
+    "raw", ["12345", "+12", "phone", "+1234567890123456", "030 1234567", "+49 12", "+49abc1234567", ""]
+)
 def test_generic_phone_rejects(raw: str) -> None:
     with pytest.raises(ValueError):
         validate_phone(raw)

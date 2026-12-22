@@ -80,7 +80,7 @@ test("owner registers a new phone number and edits the profile", async ({ page }
 
   await numbers.getByLabel("Number", { exact: true }).fill("0301234");
   await numbers.getByRole("button", { name: "Add number" }).click();
-  await expect(numbers.getByRole("alert")).toContainText("German number");
+  await expect(numbers.getByRole("alert")).toContainText("international format");
 
   const profile = page.getByRole("form", { name: "Business profile" });
   await profile.getByLabel("Opening hours").fill("Monday–Friday 08:00–18:00, Saturday 09:00–13:00");

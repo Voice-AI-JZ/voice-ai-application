@@ -3,7 +3,7 @@ import { loginAs, uniqueSuffix } from "./helpers";
 
 test("admin creates a receptionist, assigns and unassigns them", async ({ page }) => {
   const suffix = uniqueSuffix();
-  const email = `test.person.${suffix}@egroup.demo`;
+  const email = `test.person.${suffix}@guptagu.demo`;
   await loginAs(page, "admin");
   await expect(page.getByRole("heading", { name: "Admin dashboard" })).toBeVisible();
 
@@ -47,7 +47,7 @@ test("admin creates a receptionist, assigns and unassigns them", async ({ page }
 
 test("receptionist changes their password", async ({ page }) => {
   const suffix = uniqueSuffix();
-  const email = `pw.${suffix}@egroup.demo`;
+  const email = `pw.${suffix}@guptagu.demo`;
   await loginAs(page, "admin");
   const form = page.getByRole("form", { name: "New receptionist" });
   await form.getByLabel("Full name").fill(`Pass Word ${suffix}`);

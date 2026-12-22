@@ -171,7 +171,7 @@ class Settings(BaseSettings):
     livekit_url: str | None = None
     livekit_api_key: SecretStr | None = None
     livekit_api_secret: SecretStr | None = None
-    agent_name: str = "egroup-receptionist"
+    agent_name: str = "guptagu-receptionist"
     deepgram_api_key: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("deepgram_api_key", "deepgram_api_key_stt")
     )
@@ -198,6 +198,9 @@ class Settings(BaseSettings):
     # AgentServer drain). Kubernetes' terminationGracePeriodSeconds must be larger (the Helm chart adds a margin).
     voice_drain_timeout_s: int = 1800
     rag_rerank: bool = False
+    # Non-production demo data: at startup the API uploads the seeded demo businesses' bundled knowledge documents
+    # (app/services/demo_documents.py). Refused in production.
+    seed_demo_documents: bool = False
 
     # Realtime / handoff / workers
     presence_ttl_s: int = 45
@@ -281,6 +284,8 @@ class Settings(BaseSettings):
             problems.append("INTERNAL_API_TOKEN must be set to a random value of at least 24 characters")
         if "cors_origins" in needs and ("*" in self.cors_origin_list or not self.cors_origin_list):
             problems.append("CORS_ORIGINS must list the frontend origin(s) explicitly (no '*')")
+        if self.seed_demo_documents and (self.deployment_environment or "").lower() in ("production", "prod"):
+            problems.append("SEED_DEMO_DOCUMENTS must stay off in production (demo accounts have published passwords)")
         return problems
 
     def assert_production_ready(self, needs: Iterable[str] = API_NEEDS) -> None:

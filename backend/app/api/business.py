@@ -14,7 +14,7 @@ from app.errors import Conflict, NotFound
 from app.models.identity import Business, BusinessPhoneNumber
 from app.services import booking as booking_service
 from app.services.booking import SlotView
-from app.validation import validate_german_e164, validate_languages
+from app.validation import validate_languages, validate_phone
 
 router = APIRouter(prefix="/api/business", tags=["business"])
 
@@ -93,7 +93,7 @@ class PhoneNumberCreate(BaseModel):
     @field_validator("e164")
     @classmethod
     def _e164(cls, v: str) -> str:
-        return validate_german_e164(v)
+        return validate_phone(v)
 
 
 @router.get("/phone-numbers", response_model=list[PhoneNumberOut])

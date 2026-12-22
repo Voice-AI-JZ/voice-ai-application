@@ -61,7 +61,7 @@ def create_receptionist(languages: list[str], assign_to: list[str] | None = None
     engine = sync_engine()
     with Session(engine) as session, session.begin():
         user = User(
-            email=f"rec.{suffix}@egroup.demo",
+            email=f"rec.{suffix}@guptagu.demo",
             password_hash=hash_password(DEFAULT_PASSWORD),
             full_name=f"Receptionist {suffix}",
             role=UserRole.receptionist,

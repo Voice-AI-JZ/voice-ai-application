@@ -3,7 +3,7 @@ environment: dev
 publicHost: dev.voiceai.example.com
 config:
   livekitUrl: wss://voiceai-dev.livekit.cloud
-  agentName: egroup-receptionist-dev
+  agentName: guptagu-receptionist-dev
   s3Bucket: voiceai-dev-documents-000000000000
 externalSecrets:
   clusterSecretStore: voiceai-dev

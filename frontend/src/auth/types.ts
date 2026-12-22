@@ -17,7 +17,7 @@ export interface LoginResponse {
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: "eGroup Admin",
+  admin: "Guptagu Admin",
   business: "Business",
   receptionist: "Receptionist",
 };

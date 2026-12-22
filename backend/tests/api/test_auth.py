@@ -37,7 +37,7 @@ async def test_failures_return_identical_401(client: httpx.AsyncClient) -> None:
     attempts = [
         {"email": admin_email, "password": "wrong-password", "role": "admin"},
         {"email": admin_email, "password": admin_password, "role": "receptionist"},
-        {"email": "nobody@egroup.demo", "password": admin_password, "role": "admin"},
+        {"email": "nobody@guptagu.demo", "password": admin_password, "role": "admin"},
     ]
     bodies = []
     for payload in attempts:

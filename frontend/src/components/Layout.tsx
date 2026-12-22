@@ -24,7 +24,7 @@ export function Layout() {
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
               <PhoneIcon className="h-4 w-4" />
             </span>
-            eGroup Voice Reception
+            Guptagu Voice Reception
           </NavLink>
           <nav aria-label="Main" className="flex flex-wrap gap-1">
             {navItems.map((item) => (

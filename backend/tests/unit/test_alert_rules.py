@@ -113,7 +113,10 @@ def test_no_address_or_stack_is_committed() -> None:
     for path in [*GRAFANA_DIR.rglob("*.py"), REPO / "docs" / "deployment.md"]:
         text = path.read_text(encoding="utf-8")
         for address in re.findall(r"[\w.+-]+@[\w-]+\.[a-z.]+", text):
-            assert address.endswith(("@example.com", "@egroup.demo", "@mueller-haustechnik.demo")), (path.name, address)
+            assert address.endswith(("@example.com", "@guptagu.demo", "@mueller-haustechnik.demo")), (
+                path.name,
+                address,
+            )
         assert "glsa_" not in text.replace("`glsa_", "") and not re.search(
             r"https://(?!<)[\w-]+\.grafana\.net(?!work)", text.replace("otlp-gateway-", "<otlp-gateway-")
         ), path.name

@@ -1,8 +1,8 @@
-# eGroup Voice Reception — hybrid AI phone receptionist
+# Guptagu Voice Reception — hybrid AI phone receptionist
 
 A caller "phones" a small business; an AI voice agent answers using the business's knowledge and tools and, when
 needed, hands the live call to a human receptionist who speaks the caller's language, together with the conversation
-so far. Calls are simulated from the browser (real German numbers need address verification), but the voice path is
+so far. Calls are simulated from the browser (real phone numbers need address verification), but the voice path is
 real: browser ⇄ LiveKit ⇄ Python agent (Deepgram → gpt-6-luna → ElevenLabs).
 
 It runs cloud-native on AWS: a non-production account (dev, qa, staging) and a production account, each with a
@@ -53,8 +53,8 @@ that deployed it once the sync, the PreSync database migration and the PostSync 
 ## What's inside
 | Area | Highlights |
 |---|---|
-| Roles | eGroup admin (receptionists, languages, assignments) · business owner (profile, numbers, slots, documents) · receptionist (assigned businesses, booking, knowledge search, live calls) |
-| Voice | LiveKit Agents worker per call; German greeting with English offer; replies in the caller's language; tools for slots, booking, caller details, knowledge search and handoff |
+| Roles | Guptagu admin (receptionists, languages, assignments) · business owner (profile, numbers, slots, documents) · receptionist (assigned businesses, booking, knowledge search, live calls) |
+| Voice | LiveKit Agents worker per call; English greeting (English is the default language), then replies in the caller's language; tools for slots, booking, caller details, knowledge search and handoff |
 | Handoff | Language-aware, atomic (Redis Lua) and acknowledged: offer → accept → receptionist verified in the room → AI stops → human live; works across many FastAPI processes |
 | Resilience | Every waiting state has a Redis deadline (offer, join, AI stop, rejoin grace); LiveKit webhooks end or re-route calls when a caller, receptionist or the agent drops out; a reaper closes stale calls; the voice job shuts down cleanly on startup failure, supersession or lost supervision |
 | Knowledge | Upload → S3 → transactional outbox → Celery → heading-aware chunks → pgvector + full-text → hybrid retrieval (RRF) with cited answers |
@@ -64,12 +64,22 @@ that deployed it once the sync, the PreSync database migration and the PostSync 
 ## Demo accounts (seeded locally and in dev and qa; never in staging or production)
 | Role | Email | Password |
 |---|---|---|
-| Admin | `admin@egroup.demo` | `Admin@12345` |
-| Business (Müller Haustechnik GmbH) | `owner@mueller-haustechnik.demo` | `Business@12345` |
-| Receptionist — German, English (assigned) | `anna.schmidt@egroup.demo` | `Reception@123` |
-| Receptionist — English, Hindi (assigned) | `ravi.kumar@egroup.demo` | `Reception@123` |
-| Receptionist — German (assigned) | `lukas.weber@egroup.demo` | `Reception@123` |
-| Receptionist — Spanish, English, Italian (unassigned) | `sofia.garcia@egroup.demo` | `Reception@123` |
+| Admin | `admin@guptagu.demo` | `Admin@12345` |
+| Business (Müller Haustechnik GmbH, Berlin) | `owner@mueller-haustechnik.demo` | `Business@12345` |
+| Business (Riverside Dental Practice, London) | `owner@riverside-dental.demo` | `Business@12345` |
+| Business (Northgate Auto Care, Manchester) | `owner@northgate-autocare.demo` | `Business@12345` |
+| Receptionist — German, English (Müller) | `anna.schmidt@guptagu.demo` | `Reception@123` |
+| Receptionist — English, Hindi (Müller) | `ravi.kumar@guptagu.demo` | `Reception@123` |
+| Receptionist — German (Müller) | `lukas.weber@guptagu.demo` | `Reception@123` |
+| Receptionist — Spanish, English, Italian (unassigned) | `sofia.garcia@guptagu.demo` | `Reception@123` |
+| Receptionist — English (Riverside, Northgate) | `emily.clarke@guptagu.demo` | `Reception@123` |
+| Receptionist — English, French (Riverside) | `james.okafor@guptagu.demo` | `Reception@123` |
+| Receptionist — English, Hindi (Riverside, Northgate) | `priya.sharma@guptagu.demo` | `Reception@123` |
+| Receptionist — English (Northgate) | `oliver.bennett@guptagu.demo` | `Reception@123` |
+
+The two UK businesses come with knowledge documents (price lists, policies, FAQs in
+`backend/app/demo_data/documents/`): the API uploads them at startup where `SEED_DEMO_DOCUMENTS` is on (local
+devstack, dev and qa), only for a demo business that has no documents yet.
 
 Login forms are prefilled in development (`frontend/.env.development`); production builds never contain these.
 

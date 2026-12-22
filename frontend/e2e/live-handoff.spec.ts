@@ -48,7 +48,7 @@ test("receptionist accepts, sees the AI context, talks live, books with prefille
     // AC-12.2 — the caller's business workspace with transcript, concern, details, slots and search
     await expect(anna).toHaveURL(new RegExp(`/receptionist/businesses/.+\\?call=${callId}$`));
     const transcript = anna.getByTestId("call-transcript");
-    await expect(transcript).toContainText("Guten Tag");
+    await expect(transcript).toContainText("Hello, thank you for calling Müller Haustechnik GmbH");
     await expect(transcript).toContainText(/human/i);
     await expect(anna.getByTestId("call-concern")).toContainText(/human/i);
     await expect(anna.getByTestId("caller-name")).toHaveText("John Smith", { timeout: 15_000 });

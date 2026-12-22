@@ -134,12 +134,21 @@ async def test_phone_numbers(client: httpx.AsyncClient, other_owner: dict) -> No
     assert seeded_dup.status_code == 409
     bad = await client.post("/api/business/phone-numbers", json={"e164": "0301234"}, headers=auth(token))
     assert bad.status_code == 422
+    # Any international number, not only German ones (the demo has UK businesses).
+    uk = await client.post(
+        "/api/business/phone-numbers", json={"e164": "+44 20 7946 0555", "label": "London"}, headers=auth(token)
+    )
+    assert uk.status_code == 201, uk.text
+    assert uk.json()["e164"] == "+442079460555"
+    seeded_uk = await client.post("/api/business/phone-numbers", json={"e164": "+442079460100"}, headers=auth(token))
+    assert seeded_uk.status_code == 409
 
     numbers = (await client.get("/api/business/phone-numbers", headers=auth(token))).json()
-    assert len(numbers) == 2
-    assert (
-        await client.delete(f"/api/business/phone-numbers/{numbers[1]['id']}", headers=auth(token))
-    ).status_code == 204
+    assert len(numbers) == 3
+    for extra in numbers[1:]:
+        assert (
+            await client.delete(f"/api/business/phone-numbers/{extra['id']}", headers=auth(token))
+        ).status_code == 204
     last = await client.delete(f"/api/business/phone-numbers/{numbers[0]['id']}", headers=auth(token))
     assert last.status_code == 409
 

@@ -133,7 +133,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    # The APIs upload the seeded demo businesses' documents once (app/services/demo_documents.py).
+    env = {"SEED_DEMO_DOCUMENTS": "true", **os.environ, "PYTHONUNBUFFERED": "1"}
     if args.e2e:
         env.update(E2E_ENV)
         if args.live:

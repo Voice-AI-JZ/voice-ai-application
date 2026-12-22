@@ -159,7 +159,7 @@ function PhoneNumbers() {
           <label className="label" htmlFor="pn-number">
             Number
           </label>
-          <input id="pn-number" className="input" placeholder="+49 30 1234567" value={e164} onChange={(e) => setE164(e.target.value)} required />
+          <input id="pn-number" className="input" placeholder="+44 20 7946 0123" value={e164} onChange={(e) => setE164(e.target.value)} required />
         </div>
         <div>
           <label className="label" htmlFor="pn-label">

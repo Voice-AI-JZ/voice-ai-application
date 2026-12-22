@@ -39,7 +39,7 @@ export function ChangePasswordPage() {
     <div className="max-w-md">
       <h1 className="text-2xl font-semibold">Change password</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Your email, name and languages are managed by the eGroup admin. You can change your password here.
+        Your email, name and languages are managed by the Guptagu admin. You can change your password here.
       </p>
       {done ? (
         <div className="mt-6 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800" role="status">

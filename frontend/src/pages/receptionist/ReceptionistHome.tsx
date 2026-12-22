@@ -34,7 +34,7 @@ export function ReceptionistHome() {
         <p className="mt-3 text-slate-500">Loading…</p>
       ) : businesses.length === 0 ? (
         <p className="mt-3 rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-          No businesses assigned yet. An eGroup admin will assign you to businesses that match your languages.
+          No businesses assigned yet. A Guptagu admin will assign you to businesses that match your languages.
         </p>
       ) : (
         <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -3,7 +3,7 @@ environment: qa
 publicHost: qa.voiceai.example.com
 config:
   livekitUrl: wss://voiceai-qa.livekit.cloud
-  agentName: egroup-receptionist-qa
+  agentName: guptagu-receptionist-qa
   s3Bucket: voiceai-qa-documents-000000000000
 externalSecrets:
   clusterSecretStore: voiceai-qa

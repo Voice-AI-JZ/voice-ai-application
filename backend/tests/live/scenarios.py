@@ -32,10 +32,10 @@ E2E_DB = "postgresql://voiceai:voiceai@127.0.0.1:55432/voiceai_e2e"
 BUSINESS_NUMBER = "+493023125100"
 REPORT = Path(__file__).resolve().parent / "scenario-run.md"
 RECEPTIONISTS = {
-    "anna": ("anna.schmidt@egroup.demo", ["de", "en"]),
-    "ravi": ("ravi.kumar@egroup.demo", ["en", "hi"]),
-    "lukas": ("lukas.weber@egroup.demo", ["de"]),
-    "sofia": ("sofia.garcia@egroup.demo", ["es", "en", "it"]),
+    "anna": ("anna.schmidt@guptagu.demo", ["de", "en"]),
+    "ravi": ("ravi.kumar@guptagu.demo", ["en", "hi"]),
+    "lukas": ("lukas.weber@guptagu.demo", ["de"]),
+    "sofia": ("sofia.garcia@guptagu.demo", ["es", "en", "it"]),
 }
 FAQ = """# Müller Haustechnik — Emergency service and fees
 
@@ -166,7 +166,7 @@ def call_evidence(call_id: str) -> dict:
 
 
 def agent_replies_after_caller(evidence: dict) -> list[str]:
-    """Agent turns persisted after the caller first spoke (excludes the fixed German greeting)."""
+    """Agent turns persisted after the caller first spoke (excludes the fixed greeting)."""
     rows = evidence["transcript"]
     first_customer = next((i for i, (speaker, _) in enumerate(rows) if speaker == "customer"), len(rows))
     return [text for speaker, text in rows[first_customer:] if speaker == "agent"]
@@ -295,7 +295,7 @@ async def scenario_s4(clients, names) -> Result:
     async with httpx.AsyncClient(base_url=API, timeout=30) as c:
         admin = (
             await c.post(
-                "/api/auth/login", json={"email": "admin@egroup.demo", "password": "Admin@12345", "role": "admin"}
+                "/api/auth/login", json={"email": "admin@guptagu.demo", "password": "Admin@12345", "role": "admin"}
             )
         ).json()["access_token"]
         businesses = (await c.get("/api/admin/businesses", headers={"Authorization": f"Bearer {admin}"})).json()
