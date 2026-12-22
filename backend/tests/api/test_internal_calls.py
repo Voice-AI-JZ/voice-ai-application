@@ -80,7 +80,7 @@ async def test_context_contains_business_facts(client: httpx.AsyncClient, call_i
 
 async def test_transcript_is_ordered_and_idempotent(client: httpx.AsyncClient, call_id: str) -> None:
     entries = [
-        (0, "agent", "Guten Tag, Müller Haustechnik"),
+        (0, "agent", "Hello, thank you for calling Müller Haustechnik"),
         (1, "customer", "Hello, I need a plumber"),
         (2, "agent", "Of course, how can I help?"),
     ]

@@ -21,9 +21,10 @@ from pathlib import Path
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from app.config import Settings, get_settings
+from app.config import get_settings
 from app.db import create_sync_engine_for
 from app.models.identity import Business, User, UserRole
+from app.scripts.seed import seeding_refused
 from app.security import hash_password, verify_password
 from app.validation import validate_password_strength
 
@@ -34,13 +35,6 @@ logger = logging.getLogger("voiceai.release")
 
 def _flag(name: str) -> bool:
     return os.environ.get(name, "").lower() in ("1", "true", "yes")
-
-
-def seeding_refused(settings: Settings) -> str | None:
-    """Demo accounts have published passwords: never create them in production."""
-    if (settings.deployment_environment or "").lower() in ("production", "prod"):
-        return "SEED_DEMO_DATA is refused when DEPLOYMENT_ENVIRONMENT is production"
-    return None
 
 
 def ensure_smoke_account(session: Session, email: str, password: str) -> str:

@@ -3,7 +3,7 @@ environment: staging
 publicHost: staging.voiceai.example.com
 config:
   livekitUrl: wss://voiceai-staging.livekit.cloud
-  agentName: egroup-receptionist-staging
+  agentName: guptagu-receptionist-staging
   s3Bucket: voiceai-staging-documents-000000000000
 externalSecrets:
   clusterSecretStore: voiceai-staging

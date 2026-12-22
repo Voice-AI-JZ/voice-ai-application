@@ -17,6 +17,8 @@ data:
   S3_KEY_PREFIX: {{ .Values.config.s3KeyPrefix | quote }}
   LIVEKIT_URL: {{ .Values.config.livekitUrl | quote }}
   AGENT_NAME: {{ .Values.config.agentName | quote }}
+  # The API uploads the demo businesses' documents (the migration Job seeds the rest and has no S3 access).
+  SEED_DEMO_DOCUMENTS: {{ and .Values.migrations.seedDemoData (ne .Values.environment "production") | quote }}
   EMBEDDING_PROVIDER: {{ .Values.config.embeddingProvider | quote }}
   LLM_PROVIDER: {{ .Values.config.llmProvider | quote }}
   VOICE_LLM_PROVIDER: {{ .Values.config.voiceLlmProvider | quote }}

@@ -29,8 +29,10 @@ from app.realtime import gateway
 from app.realtime.registry import ConnectionRegistry
 from app.redis_client import make_async_redis
 from app.services.calls import reap_stale_calls
+from app.services.demo_documents import seed_demo_documents
 from app.services.handoff import HandoffService, call_end_hook
 from app.services.livekit_service import RoomService
+from app.services.storage import S3Storage
 from app.telemetry import configure as configure_telemetry
 from app.telemetry import instrument as otel
 from app.telemetry.runtime import heartbeats, monitor_event_loop
@@ -68,6 +70,23 @@ async def _reap_stale_calls(app: FastAPI) -> None:
             logger.exception("Stale-call reaper iteration failed")
 
 
+async def _seed_demo_documents(app: FastAPI) -> None:
+    """SEED_DEMO_DOCUMENTS (non-production): upload the demo businesses' bundled documents. Never fails the API."""
+    try:
+        storage = getattr(app.state, "storage", None) or S3Storage(app.state.settings)
+        app.state.storage = storage
+        uploaded = await seed_demo_documents(app.state.engine, app.state.sessionmaker, storage, app.state.settings)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("Demo documents could not be uploaded")
+        return
+    if uploaded is None:
+        logger.info("Demo documents: another API process is uploading them")
+    elif any(uploaded.values()):
+        logger.info("Demo documents uploaded: %s", ", ".join(f"{k} +{v}" for k, v in uploaded.items() if v))
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     settings.assert_production_ready()
@@ -100,6 +119,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             asyncio.create_task(_reap_stale_calls(app)),
             asyncio.create_task(monitor_event_loop()),
         ]
+        if settings.seed_demo_documents:
+            background.append(asyncio.create_task(_seed_demo_documents(app)))
         logger.info("FastAPI process %s started", app.state.process_id)
         try:
             yield

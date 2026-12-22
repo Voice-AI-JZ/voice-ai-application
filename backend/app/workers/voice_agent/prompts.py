@@ -57,23 +57,27 @@ TRANSFER_LINES = {
 }
 
 
+DEFAULT_LANGUAGE = "en"
+
+
 def greeting(business_name: str) -> str:
+    """The first thing every caller hears: always in English, the default language."""
     return (
-        f"Guten Tag, hier ist {business_name}, Sie sprechen mit dem digitalen Assistenten. "
-        "Wie kann ich Ihnen helfen? You can also speak English."
+        f"Hello, thank you for calling {business_name}. You're speaking with the digital assistant. "
+        "How can I help you today?"
     )
 
 
 def filler_line(language: str | None) -> str:
-    return FILLER_LINES.get(language or "", FILLER_LINES["en"])
+    return FILLER_LINES.get(language or "", FILLER_LINES[DEFAULT_LANGUAGE])
 
 
 def hold_line(language: str | None) -> str:
-    return HOLD_LINES.get(language or "", HOLD_LINES["en"])
+    return HOLD_LINES.get(language or "", HOLD_LINES[DEFAULT_LANGUAGE])
 
 
 def transfer_line(language: str | None) -> str:
-    return TRANSFER_LINES.get(language or "", TRANSFER_LINES["en"])
+    return TRANSFER_LINES.get(language or "", TRANSFER_LINES[DEFAULT_LANGUAGE])
 
 
 def build_instructions(context: dict[str, Any]) -> str:
@@ -90,8 +94,9 @@ def build_instructions(context: dict[str, Any]) -> str:
 - The caller's phone number (caller ID) is {context["caller_number"]}.
 
 # Golden rules
-- Reply in the language of the caller's last message: an English question gets an English answer, a German question a
-  German answer. The greeting, the business facts and the tool results may be in another language; ignore that.
+- English is the default language. Reply in the language of the caller's last message: an English question gets an
+  English answer, a German question a German answer. If you cannot tell which language the caller speaks, use
+  English. The business facts and the tool results may be in another language; ignore that.
 - Never claim an action you have not performed: only say you are checking, booking or transferring in the same turn
   in which you call the matching tool. If you did not call the tool, do not say it happened.
 - Help first. Never answer a request with only a question about language.

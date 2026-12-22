@@ -3,7 +3,7 @@ environment: production
 publicHost: voiceai.example.com
 config:
   livekitUrl: wss://voiceai-production.livekit.cloud
-  agentName: egroup-receptionist-prod
+  agentName: guptagu-receptionist-prod
   s3Bucket: voiceai-production-documents-000000000000
 externalSecrets:
   clusterSecretStore: voiceai-production

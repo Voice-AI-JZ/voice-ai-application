@@ -22,15 +22,15 @@ describe("LoginPage", () => {
 
   it("prefills the demo credentials when VITE_DEMO_PREFILL=true", () => {
     vi.stubEnv("VITE_DEMO_PREFILL", "true");
-    vi.stubEnv("VITE_DEMO_ADMIN", "admin@egroup.demo:Admin@12345");
+    vi.stubEnv("VITE_DEMO_ADMIN", "admin@guptagu.demo:Admin@12345");
     renderLogin();
-    expect(screen.getByLabelText("Email")).toHaveValue("admin@egroup.demo");
+    expect(screen.getByLabelText("Email")).toHaveValue("admin@guptagu.demo");
     expect(screen.getByLabelText("Password")).toHaveValue("Admin@12345");
   });
 
   it("leaves the fields empty when VITE_DEMO_PREFILL=false", () => {
     vi.stubEnv("VITE_DEMO_PREFILL", "false");
-    vi.stubEnv("VITE_DEMO_ADMIN", "admin@egroup.demo:Admin@12345");
+    vi.stubEnv("VITE_DEMO_ADMIN", "admin@guptagu.demo:Admin@12345");
     renderLogin();
     expect(screen.getByLabelText("Email")).toHaveValue("");
     expect(screen.getByLabelText("Password")).toHaveValue("");
@@ -45,7 +45,7 @@ describe("LoginPage", () => {
       }),
     );
     renderLogin();
-    await userEvent.type(screen.getByLabelText("Email"), "admin@egroup.demo");
+    await userEvent.type(screen.getByLabelText("Email"), "admin@guptagu.demo");
     await userEvent.type(screen.getByLabelText("Password"), "wrong");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Invalid credentials"));

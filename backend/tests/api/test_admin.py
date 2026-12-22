@@ -14,7 +14,7 @@ ADMIN_ROUTES = [
     (
         "POST",
         "/api/admin/receptionists",
-        {"email": "x@egroup.demo", "full_name": "X Y", "password": "abc12345", "languages": ["en"]},
+        {"email": "x@guptagu.demo", "full_name": "X Y", "password": "abc12345", "languages": ["en"]},
     ),
     ("GET", "/api/admin/businesses", None),
     ("PUT", f"/api/admin/businesses/{uuid.uuid4()}/receptionists/{uuid.uuid4()}", None),
@@ -39,7 +39,7 @@ async def _business_id(client: httpx.AsyncClient, admin_token: str) -> str:
 
 async def test_create_receptionist_unassigned_and_can_log_in(client: httpx.AsyncClient) -> None:
     admin = await login(client, "admin")
-    email = f"claire.{uuid.uuid4().hex[:6]}@egroup.demo"
+    email = f"claire.{uuid.uuid4().hex[:6]}@guptagu.demo"
     r = await client.post(
         "/api/admin/receptionists",
         json={"email": email, "full_name": "Claire Dubois", "password": "Bonjour2026", "languages": ["fr", "en"]},
@@ -61,11 +61,11 @@ async def test_create_receptionist_unassigned_and_can_log_in(client: httpx.Async
 @pytest.mark.parametrize(
     ("payload", "status"),
     [
-        ({"email": "anna.schmidt@egroup.demo", "full_name": "Dup", "password": "abc12345", "languages": ["de"]}, 409),
-        ({"email": "new1@egroup.demo", "full_name": "No Lang", "password": "abc12345", "languages": []}, 422),
-        ({"email": "new2@egroup.demo", "full_name": "Bad Lang", "password": "abc12345", "languages": ["xx"]}, 422),
-        ({"email": "new3@egroup.demo", "full_name": "Weak", "password": "short", "languages": ["en"]}, 422),
-        ({"email": "new4@egroup.demo", "full_name": "Letters", "password": "onlyletters", "languages": ["en"]}, 422),
+        ({"email": "anna.schmidt@guptagu.demo", "full_name": "Dup", "password": "abc12345", "languages": ["de"]}, 409),
+        ({"email": "new1@guptagu.demo", "full_name": "No Lang", "password": "abc12345", "languages": []}, 422),
+        ({"email": "new2@guptagu.demo", "full_name": "Bad Lang", "password": "abc12345", "languages": ["xx"]}, 422),
+        ({"email": "new3@guptagu.demo", "full_name": "Weak", "password": "short", "languages": ["en"]}, 422),
+        ({"email": "new4@guptagu.demo", "full_name": "Letters", "password": "onlyletters", "languages": ["en"]}, 422),
         ({"email": "not-an-email", "full_name": "Bad Email", "password": "abc12345", "languages": ["en"]}, 422),
     ],
 )
@@ -79,7 +79,7 @@ async def test_assign_and_unassign_are_idempotent(client: httpx.AsyncClient) -> 
     admin = await login(client, "admin")
     business_id = await _business_id(client, admin)
     receptionists = (await client.get("/api/admin/receptionists", headers=auth(admin))).json()
-    sofia = next(r for r in receptionists if r["email"] == "sofia.garcia@egroup.demo")
+    sofia = next(r for r in receptionists if r["email"] == "sofia.garcia@guptagu.demo")
     path = f"/api/admin/businesses/{business_id}/receptionists/{sofia['id']}"
 
     for _ in range(2):
@@ -91,7 +91,7 @@ async def test_assign_and_unassign_are_idempotent(client: httpx.AsyncClient) -> 
     for _ in range(2):
         assert (await client.delete(path, headers=auth(admin))).status_code == 204
     receptionists = (await client.get("/api/admin/receptionists", headers=auth(admin))).json()
-    sofia = next(r for r in receptionists if r["email"] == "sofia.garcia@egroup.demo")
+    sofia = next(r for r in receptionists if r["email"] == "sofia.garcia@guptagu.demo")
     assert sofia["assigned_businesses"] == []
 
 
@@ -120,7 +120,7 @@ async def test_businesses_listing_shows_languages_and_receptionists(client: http
 
 async def test_receptionist_password_change_round_trip(client: httpx.AsyncClient) -> None:
     admin = await login(client, "admin")
-    email = f"pw.{uuid.uuid4().hex[:6]}@egroup.demo"
+    email = f"pw.{uuid.uuid4().hex[:6]}@guptagu.demo"
     await client.post(
         "/api/admin/receptionists",
         json={"email": email, "full_name": "Pass Word", "password": "OldPass123", "languages": ["en"]},

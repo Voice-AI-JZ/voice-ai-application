@@ -142,7 +142,10 @@ def test_prompt_contains_business_facts_and_rules() -> None:
     ):
         assert fact in prompt
     assert "Müller Haustechnik GmbH" in greeting("Müller Haustechnik GmbH")
-    assert "English" in greeting("X")
+    # English is the default: the greeting has no German in it, whatever the business is called.
+    assert greeting("X").startswith("Hello, thank you for calling X.")
+    assert not {"Guten", "Tag", "Sie", "hier", "Ihnen"} & set(greeting("X").replace(".", " ").split())
+    assert "English is the default language" in prompt
     assert transfer_line("de").startswith("Einen Moment") and transfer_line(None).startswith("One moment")
 
 

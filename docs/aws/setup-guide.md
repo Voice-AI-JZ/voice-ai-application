@@ -576,7 +576,8 @@ Release ids look like `r<run number>-<sha7>`; note it.
 ### 7.9 LiveKit webhook
 **[browser]** LiveKit Cloud → project `voiceai-dev` → *Settings* → *Webhooks* → *Create new webhook*: URL
 `https://dev.<nonprod-zone>/webhooks/livekit`, signing API key = the dev key you stored. Try the app: dev and qa
-are seeded with the demo accounts (published passwords); staging and production are not.
+are seeded with the demo accounts (published passwords) and the UK demo businesses' documents; staging and
+production are not.
 
 ---
 
@@ -654,10 +655,11 @@ Production never seeds demo accounts. What exists: the synthetic monitoring acco
 **[admin host]**:
 ```bash
 kubectl -n production exec -it deploy/voiceai-api -- python -m app.scripts.seed --with-slots
-# then immediately replace every published demo password (admin, business owner, the four receptionists):
-kubectl -n production exec -it deploy/voiceai-api -- python -m app.scripts.set_password admin@egroup.demo
+# then immediately replace every published demo password (admin, the three business owners, the eight receptionists):
+kubectl -n production exec -it deploy/voiceai-api -- python -m app.scripts.set_password admin@guptagu.demo
 ```
-(the accounts are listed in `backend/app/scripts/seed.py`). A real production would get its users through the
+(the accounts are listed in `backend/app/scripts/seed.py`). The demo documents are never uploaded in production;
+upload them through the knowledge base page if the demo needs them. A real production would get its users through the
 operational process instead. Otherwise use qa for a demo call: it is seeded and runs the same release (staging is
 not seeded either).
 

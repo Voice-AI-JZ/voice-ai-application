@@ -40,7 +40,7 @@ aws:
 config:
   appEnv: production            # APP_ENV: enables the production guards (strong secrets, explicit CORS)
   livekitUrl: ""                # wss://<project>.livekit.cloud (one LiveKit project per environment recommended)
-  agentName: ""                 # unique per environment, e.g. egroup-receptionist-dev; api and voice must agree
+  agentName: ""                 # unique per environment, e.g. guptagu-receptionist-dev; api and voice must agree
   s3Bucket: ""
   s3KeyPrefix: documents/
   embeddingProvider: openai
@@ -216,6 +216,7 @@ alloy:
   tolerations: []
 
 # Argo CD PreSync hook: alembic upgrade head (+ demo seed outside production) with the migrator credentials.
+# seedDemoData also makes the API upload the demo businesses' knowledge documents at startup (SEED_DEMO_DOCUMENTS).
 migrations:
   enabled: true
   seedDemoData: false

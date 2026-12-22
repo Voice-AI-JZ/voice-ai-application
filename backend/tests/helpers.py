@@ -7,14 +7,14 @@ from app.scripts.seed import ADMIN, BUSINESS_OWNER, RECEPTIONIST_PASSWORD
 SEED_LOGINS: dict[str, tuple[str, str]] = {
     "admin": (ADMIN["email"], ADMIN["password"]),
     "business": (BUSINESS_OWNER["email"], BUSINESS_OWNER["password"]),
-    "receptionist": ("anna.schmidt@egroup.demo", RECEPTIONIST_PASSWORD),
+    "receptionist": ("anna.schmidt@guptagu.demo", RECEPTIONIST_PASSWORD),
 }
 
 RECEPTIONIST_EMAILS = {
-    "anna": "anna.schmidt@egroup.demo",
-    "ravi": "ravi.kumar@egroup.demo",
-    "lukas": "lukas.weber@egroup.demo",
-    "sofia": "sofia.garcia@egroup.demo",
+    "anna": "anna.schmidt@guptagu.demo",
+    "ravi": "ravi.kumar@guptagu.demo",
+    "lukas": "lukas.weber@guptagu.demo",
+    "sofia": "sofia.garcia@guptagu.demo",
 }
 
 

@@ -6,20 +6,12 @@ import re
 
 from app.config import SUPPORTED_LANGUAGES
 
-_GERMAN_E164 = re.compile(r"^\+49\d{6,13}$")
 _GENERIC_PHONE = re.compile(r"^\+\d{6,15}$")
 
 
 def normalize_phone(value: str) -> str:
     """Strip spaces, dashes, dots, slashes and brackets; keep the leading +."""
     return re.sub(r"[\s\-./()]", "", value or "")
-
-
-def validate_german_e164(value: str) -> str:
-    normalized = normalize_phone(value)
-    if not _GERMAN_E164.match(normalized):
-        raise ValueError("Enter a German number in international format, e.g. +49 30 1234567")
-    return normalized
 
 
 def validate_phone(value: str) -> str:
